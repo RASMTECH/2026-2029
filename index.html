@@ -8113,6 +8113,10 @@ background: radial-gradient(circle at center, #ffffff 0%, #f3f4f6 60%, #e5e7eb 1
 
     </div>
 
+    <button id="menuRasmSubscriptions" type="button" onclick="showRasmPackages('Manage your Exam Management and School Management subscriptions independently.')" style="margin-top:6px;">
+        💳 Manage Subscriptions
+    </button>
+
 
     <!-- ============================= -->
     <!-- STAY OUTSIDE -->
@@ -17640,13 +17644,14 @@ import {
 /* ================= FIREBASE ================= */
 
 const firebaseConfig = {
-  apiKey: "AIzaSyC8Vbe8VAIw8pvm9IMSgKVWsrYDyEMow6g",
-  authDomain: "korea-6c7ce.firebaseapp.com",
-  projectId: "korea-6c7ce",
-  storageBucket: "korea-6c7ce.firebasestorage.app",
-  messagingSenderId: "1076423605599",
-  appId: "1:1076423605599:web:874e5f2c77ce0195ac4aea",
-  measurementId: "G-14TP4KHKC3"
+  apiKey: "AIzaSyAzX_bte5pMfNi-gNI5zvUwqcyTyqFwJ-E",
+  authDomain: "nyota254-2739d.firebaseapp.com",
+  databaseURL: "https://nyota254-2739d-default-rtdb.firebaseio.com",
+  projectId: "nyota254-2739d",
+  storageBucket: "nyota254-2739d.firebasestorage.app",
+  messagingSenderId: "399728736071",
+  appId: "1:399728736071:web:86cf48a07ae5f57b133e62",
+  measurementId: "G-Q6WG98R487"
 };
 
 
@@ -18857,10 +18862,7 @@ document.getElementById("menuUsers");
 
     requestAnimationFrame(() => {
       loadGradesFromStudents?.();
-
-      setTimeout(() => {
-        loadLearnersFromStudents?.();
-      }, 100);
+      loadLearnersFromStudents?.();
     });
   }
 if(menuUsers){
@@ -18870,7 +18872,7 @@ if(menuUsers){
      LAZY LOAD: FEES
   =============================== */
   if (id === "auditTrailSection" && typeof window.loadAuditTrail === "function") {
-    setTimeout(() => window.loadAuditTrail(), 50);
+    window.loadAuditTrail();
   }
 
   if (id === "fees" && !window.__feesLoaded) {
@@ -18878,10 +18880,7 @@ if(menuUsers){
 
     requestAnimationFrame(() => {
       loadFeeGrades?.();
-
-      setTimeout(() => {
-        loadFeeLearners?.();
-      }, 100);
+      loadFeeLearners?.();
     });
   }
 
@@ -19534,14 +19533,14 @@ const RASM_SUBSCRIPTION = {
      * TERM PRICE
      *
      * Below 500 learners:
-     * KES 20 per learner
+     * KES 30 per learner
      *
      * 500 or more:
-     * KES 15 per learner
+     * KES 25 per learner
      */
-    below500Rate: 20,
+    below500Rate: 30,
 
-    above500Rate: 15,
+    above500Rate: 25,
 
 
     /*
@@ -19839,115 +19838,75 @@ async function getRasmActiveLearnerCount() {
 
     try {
 
-        const schoolId =
-            getRasmSubscriptionSchoolId();
-
+        // Resolve the active school from the authenticated session.
+        // Do not rely on local variables declared inside login().
+        const schoolId = getRasmSubscriptionSchoolId();
 
         if (!schoolId) {
-
-            throw new Error(
-                "NO_SCHOOL_ASSIGNED"
-            );
-
+            throw new Error("NO_SCHOOL_ASSIGNED");
         }
 
-        if (["student", "learner", "pupil"].includes(String(userData.role || "").trim().toLowerCase())) {
-            const feeStatus = await window.rasmCheckLearnerFeeBalance(uid, schoolId, userData, userEmail);
-            if (feeStatus.found && Number(feeStatus.balance) >= 1500) {
-                try { await signOut(auth); } catch (e) { console.warn("Sign-out after fee restriction:", e); }
-                throw new Error("LEARNER_FEE_BALANCE_RESTRICTED");
+        // This function is also used by the Manage Subscription screen.
+        // The previous implementation referenced `userData`, `uid` and
+        // `userEmail` as undeclared globals. Those values are local to the
+        // login flow in some builds, causing a ReferenceError before the
+        // Firebase students read could even begin.
+        const activeUser = window.currentUser || window.userData || {};
+        const activeRole = String(
+            window.currentUserRole || activeUser.role || ""
+        ).trim().toLowerCase();
+
+        // Retain the existing learner fee restriction only for learner
+        // accounts, and use safely resolved session values.
+        if (["student", "learner", "pupil"].includes(activeRole) &&
+            typeof window.rasmCheckLearnerFeeBalance === "function") {
+
+            const activeUid = activeUser.uid || window.userUid || auth?.currentUser?.uid || "";
+            const activeEmail = activeUser.email || window.userEmail || auth?.currentUser?.email || "";
+
+            if (activeUid) {
+                const feeStatus = await window.rasmCheckLearnerFeeBalance(
+                    activeUid, schoolId, activeUser, activeEmail
+                );
+
+                if (feeStatus?.found && Number(feeStatus.balance) >= 1500) {
+                    try { await signOut(auth); }
+                    catch (e) { console.warn("Sign-out after fee restriction:", e); }
+                    throw new Error("LEARNER_FEE_BALANCE_RESTRICTED");
+                }
             }
         }
 
-
-        /*
-         * Exact learner path used by your
-         * registration code.
-         */
-        const studentsRef =
-            schoolRef(
-                "students"
-            );
-
-
-        const snapshot =
-            await fastGet(
-                studentsRef
-            );
-
-
-        if (
-            !snapshot ||
-            !snapshot.exists()
-        ) {
-
-            return 0;
-
+        if (typeof schoolRef !== "function" || typeof fastGet !== "function") {
+            throw new Error("FIREBASE_SCHOOL_READ_UNAVAILABLE");
         }
 
+        // Read the exact school-scoped path used by learner registration.
+        const studentsRef = schoolRef("students");
+        const snapshot = await fastGet(studentsRef);
 
-        const students =
-            snapshot.val() || {};
+        if (!snapshot) {
+            throw new Error("EMPTY_LEARNER_SNAPSHOT");
+        }
 
+        if (!snapshot.exists()) {
+            return 0;
+        }
 
-        const learnerList =
-            Object.values(
-                students
-            );
+        const students = snapshot.val() || {};
+        return Object.values(students).filter(student => {
+            if (!student || typeof student !== "object") return false;
+            return student.active === true && student.deleted !== true;
+        }).length;
 
+    } catch (error) {
 
-        const activeLearners =
-            learnerList.filter(
-                student => {
+        console.error("RASM 360 learner count error:", error);
 
-                    if (
-                        !student ||
-                        typeof student !==
-                        "object"
-                    ) {
-
-                        return false;
-
-                    }
-
-
-                    return (
-
-                        student.active === true &&
-
-                        student.deleted !== true
-
-                    );
-
-                }
-            );
-
-
-        return activeLearners.length;
-
-    }
-
-    catch (error) {
-
-        console.error(
-            "RASM 360 learner count error:",
-            error
-        );
-
-
-        /*
-         * VERY IMPORTANT:
-         *
-         * Never return 0 when Firebase failed.
-         *
-         * Zero learners and failed learner counting
-         * are two completely different situations.
-         */
-
+        // Never turn a failed Firebase read into a zero-learner quote.
         throw error;
 
     }
-
 }
 
 
@@ -21357,7 +21316,7 @@ async function(message = "") {
     // ========================================================
 
     const termDiscountRate =
-        0.01;
+        0;
 
 
     const termDiscount =
@@ -21385,7 +21344,7 @@ async function(message = "") {
 
 
     const annualDiscountRate =
-        0.10;
+        0.15;
 
 
     const annualDiscount =
@@ -21412,22 +21371,15 @@ async function(message = "") {
         normalAnnual * 5;
 
 
-    const lifetimeDiscountRate =
-        0.01;
-
+    const lifetimePrice =
+        annualPrice * 5;
 
     const lifetimeDiscount =
-        Math.round(
-            normalLifetime *
-            lifetimeDiscountRate
-        );
+        Math.max(0, normalLifetime - lifetimePrice);
 
-
-    const lifetimePrice =
-        Math.round(
-            normalLifetime -
-            lifetimeDiscount
-        );
+    const lifetimeDiscountRate = normalLifetime > 0
+        ? lifetimeDiscount / normalLifetime
+        : 0;
 
 
     // ========================================================
@@ -21624,6 +21576,15 @@ async function(message = "") {
 
 
             <!-- ================================================= -->
+            <!-- EXAM MANAGEMENT PACKAGE LABEL -->
+            <!-- ================================================= -->
+            <div style="max-width:1080px;margin:0 auto 16px;padding:17px 20px;text-align:left;background:#fff;border:2px solid #2563eb;border-radius:15px;">
+                <div style="font-size:11px;font-weight:900;letter-spacing:.6px;color:#2563eb;">SEPARATE SUBSCRIPTION</div>
+                <h2 style="margin:5px 0;color:#0f172a;font-size:22px;">📘 Exam Management Package</h2>
+                <div style="font-size:13px;color:#64748b;line-height:1.6;">Unlocks examination setup, marks entry, grading, report generation and exam analysis. Pricing uses the same learner-based rates as the School Management Package.</div>
+            </div>
+
+            <!-- ================================================= -->
             <!-- SUBSCRIPTION CARDS -->
             <!-- ================================================= -->
 
@@ -21688,7 +21649,7 @@ async function(message = "") {
                             rgba(22,163,74,.25);
                     ">
 
-                        ⭐ 1% DISCOUNT
+                        STANDARD TERM RATE
 
                     </div>
 
@@ -21807,6 +21768,57 @@ async function(message = "") {
 
 
                 <!-- ================================================= -->
+                <!-- TWO-TERM PACKAGE -->
+                <!-- ================================================= -->
+
+                <div style="
+                    background:white;
+                    border:1px solid #bfdbfe;
+                    border-radius:20px;
+                    padding:38px 25px 25px;
+                    box-shadow:0 8px 25px rgba(15,23,42,.06);
+                    position:relative;
+                    overflow:visible;
+                ">
+                    <div style="
+                        position:absolute;top:-13px;left:50%;transform:translateX(-50%);
+                        z-index:20;display:flex;align-items:center;justify-content:center;
+                        min-width:150px;height:32px;padding:0 16px;
+                        background:#0891b2;color:white;border-radius:0 0 14px 14px;
+                        font-size:11px;font-weight:900;letter-spacing:.4px;white-space:nowrap;
+                        box-shadow:0 5px 12px rgba(8,145,178,.22);
+                    ">
+                        FLEXIBLE 2-TERM PLAN
+                    </div>
+                    <div style="margin-top:4px;color:#0891b2;font-size:12px;font-weight:900;">
+                        🔹 TWO-TERM SUBSCRIPTION
+                    </div>
+                    <div style="margin-top:8px;font-size:31px;font-weight:900;color:#111827;">
+                        ${formatRasmMoney(termPrice * 2)}
+                    </div>
+                    <div style="margin-top:4px;color:#64748b;font-size:12px;">
+                        2 Terms · 180 days
+                    </div>
+                    <div style="margin-top:13px;color:#64748b;font-size:12px;">
+                        Total for two standard terms
+                    </div>
+                    <div style="margin-top:15px;color:#475569;font-size:12px;line-height:1.9;">
+                        ✓ ${learnerCount.toLocaleString()} learners<br>
+                        ✓ ${formatRasmMoney(rate)} per learner per term<br>
+                        ✓ Covers 2 school terms<br>
+                        ✓ Full Exam Management access<br>
+                        ✓ Technical support
+                    </div>
+                    <button type="button" onclick="openRasmLearnerActivation('two_terms')" style="
+                        width:100%;margin-top:20px;padding:13px;border:none;border-radius:11px;
+                        background:#0891b2;color:white;font-size:13px;font-weight:900;cursor:pointer;
+                    ">
+                        🔹 Choose 2 Terms
+                    </button>
+                </div>
+
+
+                <!-- ================================================= -->
                 <!-- ANNUAL -->
                 <!-- ================================================= -->
 
@@ -21856,7 +21868,7 @@ async function(message = "") {
                             rgba(37,99,235,.25);
                     ">
 
-                        ⭐ 10% DISCOUNT
+                        ⭐ 15% DISCOUNT
 
                     </div>
 
@@ -22024,7 +22036,7 @@ async function(message = "") {
                             rgba(124,58,237,.25);
                     ">
 
-                        ⭐ 1% DISCOUNT
+                        5 × DISCOUNTED ANNUAL
 
                     </div>
 
@@ -22187,11 +22199,51 @@ async function(message = "") {
 
                     ${createSmallPackageButton("premium_10years")}
 
+                    <div style="flex-basis:100%;font-size:11px;color:#64748b;line-height:1.6;margin-top:5px;">Multi-year prices use the discounted annual learner price multiplied by the selected number of years. The KSh 30 / KSh 25 learner tiers apply.</div>
+
                 </div>
 
 
             </details>
 
+
+            <!-- ================================================= -->
+            <!-- INDEPENDENT SCHOOL MANAGEMENT PACKAGE -->
+            <!-- ================================================= -->
+            <div style="
+                max-width:1080px;
+                margin:22px auto 0;
+                padding:22px;
+                text-align:left;
+                background:#fff;
+                border:2px solid #0f766e;
+                border-radius:16px;
+                box-shadow:0 8px 24px rgba(15,23,42,.06);
+            ">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;">
+                    <div>
+                        <div style="font-size:11px;font-weight:900;letter-spacing:.6px;color:#0f766e;">SEPARATE SUBSCRIPTION</div>
+                        <h2 style="margin:5px 0;color:#0f172a;font-size:22px;">🏫 School Management Package</h2>
+                        <div style="color:#64748b;font-size:13px;line-height:1.6;">Unlocks Teachers, Support Staff, ICT, Attendance, Library, Fees, Transport, Hostel and Inventory.</div>
+                    </div>
+                    <div style="padding:10px 14px;background:#f0fdfa;border-radius:10px;color:#115e59;font-weight:900;">KES ${learnerCount < 500 ? 30 : 25} / learner / term</div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:18px;">
+                    <div style="padding:14px;border:1px solid #e2e8f0;border-radius:12px;">
+                        <b>One Term</b><div style="font-size:12px;color:#64748b;margin:5px 0 10px;">90 days · KES ${Math.round(learnerCount * (learnerCount < 500 ? 30 : 25)).toLocaleString()}</div>
+                        <button type="button" onclick="openRasmSchoolManagementActivation('term')" style="width:100%;padding:11px;border:0;border-radius:9px;background:#0f766e;color:#fff;font-weight:800;cursor:pointer;">Choose Term</button>
+                    </div>
+                    <div style="padding:14px;border:1px solid #e2e8f0;border-radius:12px;">
+                        <b>One Year</b><div style="font-size:12px;color:#64748b;margin:5px 0 10px;">365 days · 15% annual discount · KES ${Math.round(learnerCount * (learnerCount < 500 ? 30 : 25) * 3 * .85).toLocaleString()}</div>
+                        <button type="button" onclick="openRasmSchoolManagementActivation('annual')" style="width:100%;padding:11px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-weight:800;cursor:pointer;">Choose Annual</button>
+                    </div>
+                    <div style="padding:14px;border:1px solid #e2e8f0;border-radius:12px;">
+                        <b>Lifetime</b><div style="font-size:12px;color:#64748b;margin:5px 0 10px;">No expiry · 5 × discounted annual · KES ${Math.round(learnerCount * (learnerCount < 500 ? 30 : 25) * 3 * .85 * 5).toLocaleString()}</div>
+                        <button type="button" onclick="openRasmSchoolManagementActivation('lifetime')" style="width:100%;padding:11px;border:0;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;cursor:pointer;">Choose Lifetime</button>
+                    </div>
+                </div>
+                <div style="margin-top:12px;color:#64748b;font-size:11px;line-height:1.6;">Pricing is calculated from the school's actual active registered learner count. This package is independent of Exam Management; purchasing one does not activate the other.</div>
+            </div>
 
             <!-- ================================================= -->
             <!-- PROCESS -->
@@ -22231,6 +22283,26 @@ async function(message = "") {
    💳 OPEN LEARNER-BASED ACTIVATION
 ============================================================ */
 
+// WhatsApp click-to-chat handoff for payment verification. The user must press Send in WhatsApp.
+window.openRasmPaymentWhatsApp = function(details) {
+    const d = details || {};
+    const message = [
+        "RASM 360 PAYMENT VERIFICATION REQUEST",
+        "School: " + (d.schoolName || window.currentSchoolName || window.schoolName || "Not provided"),
+        "School ID: " + (d.schoolId || window.schoolId || window.currentSchoolId || "Not provided"),
+        "Package: " + (d.packageName || "RASM 360 Package"),
+        "Period: " + (d.period || "Not provided"),
+        "Active learners: " + (d.learnerCount || "Not provided"),
+        "Amount: KSh " + Number(d.amount || 0).toLocaleString(),
+        "M-Pesa transaction code: " + (d.code || "Not provided"),
+        "Paying phone number: " + (d.phone || "Not provided")
+    ].join("\n");
+    const url = "https://wa.me/254792755676?text=" + encodeURIComponent(message);
+    const opened = window.open(url, "_blank", "noopener,noreferrer");
+    if (!opened) console.warn("WhatsApp popup blocked; use the support link in the payment dialog.");
+    return !!opened;
+};
+
 window.openRasmLearnerActivation =
 async function(subscriptionType) {
 
@@ -22246,6 +22318,18 @@ async function(subscriptionType) {
 
         return;
 
+    }
+
+
+    if (!Number.isFinite(Number(quote.learnerCount)) || Number(quote.learnerCount) < 1) {
+        console.error("RASM: Invalid learner count in subscription quote:", quote);
+        Swal.fire({
+            icon: "error",
+            title: "Subscription Quote Invalid",
+            text: "RASM 360 could not verify the learner count for this subscription. Please reopen Manage Subscription and try again.",
+            confirmButtonColor: "#2563eb"
+        });
+        return;
     }
 
 
@@ -22273,6 +22357,15 @@ async function(subscriptionType) {
 
         icon =
             "🟢";
+
+    }
+
+    else if (subscriptionType === "two_terms") {
+
+        title = "RASM 360 Two-Term Subscription";
+        amount = Math.round(Number(quote.termPrice) * 2);
+        duration = "2 Terms (180 days)";
+        icon = "🔹";
 
     }
 
@@ -22312,6 +22405,14 @@ async function(subscriptionType) {
 
     }
 
+    else if (["premium_2years", "premium_5years", "premium_10years"].includes(subscriptionType)) {
+        const years = subscriptionType === "premium_2years" ? 2 : subscriptionType === "premium_5years" ? 5 : 10;
+        title = `RASM 360 ${years}-Year Subscription`;
+        amount = Math.round(Number(quote.annualPrice) * years);
+        duration = `${years} Years (${years * 365} days)`;
+        icon = "🟣";
+    }
+
     else {
 
         console.error(
@@ -22339,8 +22440,11 @@ async function(subscriptionType) {
 
         duration,
 
+        // Use the learner count captured in the verified quote.
+        // `learnerCount` is local to showRasmPackages() and is not
+        // available in this activation function's scope.
         learnerCount:
-            quote.learnerCount,
+            Number(quote.learnerCount) || 0,
 
         rate:
             quote.rate,
@@ -22357,7 +22461,7 @@ async function(subscriptionType) {
     };
 
 
-    Swal.fire({
+    const activationResult = await Swal.fire({
 
         width:700,
 
@@ -22365,7 +22469,15 @@ async function(subscriptionType) {
 
         background:"#f8fafc",
 
-        showConfirmButton:false,
+        showConfirmButton:true,
+
+        confirmButtonText:"Submit for Verification",
+
+        confirmButtonColor:"#0f766e",
+
+        showCancelButton:true,
+
+        cancelButtonText:"Cancel",
 
         showCloseButton:true,
 
@@ -22451,7 +22563,7 @@ async function(subscriptionType) {
 
                     Actual learners:
                     <strong>
-                        ${quote.learnerCount.toLocaleString()}
+                        ${Number(quote.learnerCount).toLocaleString()}
                     </strong>
 
                     <br>
@@ -22481,8 +22593,9 @@ async function(subscriptionType) {
                             )}
                         </strong>
                         `
-                        :
-                        ""
+                        : subscriptionType === "two_terms"
+                        ? `<br>Two-term total: <strong>${formatRasmMoney(Number(quote.termPrice) * 2)}</strong>`
+                        : ""
                     }
 
                 </div>
@@ -22569,7 +22682,17 @@ async function(subscriptionType) {
                             0792 755 676
 
                         </div>
+                        <div style="margin-top:10px;color:#166534;font-size:12px;font-weight:800">Alternative payment account</div>
+                        <div style="font-size:21px;font-weight:900;color:#166534;letter-spacing:1px">786535428</div>
+                        <div style="margin-top:6px;color:#166534;font-size:11px">Pay the exact amount shown above using either option, enter your transaction details, then submit. WhatsApp opens with your payment details; press Send to notify 0792 755 676.</div>
 
+                    </div>
+
+                    <div style="margin-top:15px;display:grid;gap:8px">
+                        <label for="rasmExamMpesaCode" style="font-size:12px;font-weight:800;color:#334155">M-Pesa transaction code</label>
+                        <input id="rasmExamMpesaCode" class="swal2-input" style="width:100%;margin:0" placeholder="e.g. QWE123ABC">
+                        <label for="rasmExamMpesaPhone" style="font-size:12px;font-weight:800;color:#334155">M-Pesa phone number used to pay</label>
+                        <input id="rasmExamMpesaPhone" class="swal2-input" style="width:100%;margin:0" value="${String(window.currentUserPhone||'').replace(/[^0-9+]/g,'')}" placeholder="07XXXXXXXX">
                     </div>
 
                 </div>
@@ -22625,7 +22748,7 @@ async function(subscriptionType) {
 
                     ✓ Actual Learners:
                     <b>
-                        ${quote.learnerCount.toLocaleString()}
+                        ${Number(quote.learnerCount).toLocaleString()}
                     </b>
 
                     <br>
@@ -22677,6 +22800,15 @@ async function(subscriptionType) {
         `,
 
 
+        preConfirm:() => {
+            const code = String(document.getElementById("rasmExamMpesaCode")?.value || "").trim().toUpperCase();
+            const phone = String(document.getElementById("rasmExamMpesaPhone")?.value || "").trim();
+            if (!code) { Swal.showValidationMessage("Enter the M-Pesa transaction code."); return false; }
+            if (!phone) { Swal.showValidationMessage("Enter the phone number used to make payment."); return false; }
+            window.openRasmPaymentWhatsApp({schoolId:window.schoolId||window.currentSchoolId,schoolName:window.currentSchoolName||window.schoolName,packageName:title,period:duration,learnerCount:quote.learnerCount,amount,code,phone});
+            return {code, phone};
+        },
+
         didOpen:() => {
 
             const button =
@@ -22703,6 +22835,52 @@ async function(subscriptionType) {
         }
 
     });
+
+    if (!activationResult.isConfirmed) return;
+
+    const sid = String(window.schoolId || window.currentSchoolId || localStorage.getItem("schoolId") || sessionStorage.getItem("schoolId") || sessionStorage.getItem("currentSchoolId") || "").trim();
+    if (!sid) {
+        Swal.fire({icon:"error",title:"School Not Identified",text:"Please sign in again and submit your payment confirmation."});
+        return;
+    }
+    if (typeof window.rasmRef !== "function" || typeof window.set !== "function") {
+        Swal.fire({icon:"error",title:"Submission Unavailable",text:"The secure database connection is not ready. Refresh the page and try again."});
+        return;
+    }
+    const requestId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("RASM-EXAM-" + Date.now() + "-" + Math.random().toString(36).slice(2,9));
+    const request = {
+        type:"EXAM_MANAGEMENT_SUBSCRIPTION_REQUEST",
+        requestId,
+        schoolId:sid,
+        package:"exam_management",
+        packageName:"Exam Management Package",
+        subscriptionType,
+        period:duration,
+        termCount:subscriptionType === "two_terms" ? 2 : (subscriptionType === "term" ? 1 : (subscriptionType === "annual" ? 3 : null)),
+        learnerCount:Number(quote.learnerCount) || 0,
+        learnerRate:Number(quote.rate) || 0,
+        termPrice:Number(quote.termPrice) || 0,
+        annualPrice:Number(quote.annualPrice) || 0,
+        lifetimePrice:Number(quote.lifetimePrice) || 0,
+        calculatedAmount:Number(amount) || 0,
+        amount:Number(amount) || 0,
+        phone:activationResult.value.phone,
+        mpesaCode:activationResult.value.code,
+        status:"payment_pending",
+        createdAt:Date.now()
+    };
+    try {
+        await window.set(window.rasmRef("adminNotifications/" + requestId), request);
+        try {
+            await window.set(window.rasmRef("superadminNotifications/" + requestId), {...request,type:"RASM_EXAM_MANAGEMENT_PAYMENT"});
+        } catch (secondaryError) {
+            console.warn("RASM Exam Management: secondary notification write failed", secondaryError);
+        }
+        Swal.fire({icon:"success",title:"Request Submitted",text:"Your Exam Management payment request has been saved for Super Admin verification. WhatsApp opens with the payment details; press Send in WhatsApp to notify 0792 755 676. Your package activates only after payment is verified."});
+    } catch (error) {
+        console.error("RASM Exam Management payment submission failed:",error);
+        Swal.fire({icon:"error",title:"Submission Failed",text:error?.message || "Could not submit your payment confirmation. Please check your connection and try again."});
+    }
 
 };
 
@@ -22982,10 +23160,10 @@ function createSmallPackageButton(
         );
 
 
-    const safePrice =
-        String(
-            pkg.price ?? ""
-        );
+    const quote = window.rasmCurrentSubscriptionQuote || {};
+    const years = packageKey === "premium_2years" ? 2 : packageKey === "premium_5years" ? 5 : 10;
+    const dynamicAmount = Number(quote.annualPrice) > 0 ? Math.round(Number(quote.annualPrice) * years) : 0;
+    const safePrice = dynamicAmount > 0 ? formatRasmMoney(dynamicAmount) : "Price calculated at checkout";
 
 
     const buttonId =
@@ -23127,23 +23305,11 @@ function(button) {
     };
 
 
-    console.log(
-        "RASM: Verified package selected:",
-        packageKey
-    );
-
-
-    if (
-
-        typeof window.openRasmActivation ===
-        "function"
-
-    ) {
-
-        window.openRasmActivation(
-            packageKey
-        );
-
+    console.log("RASM: Multi-year learner-based package selected:", packageKey);
+    if (typeof window.openRasmLearnerActivation === "function") {
+        window.openRasmLearnerActivation(packageKey);
+    } else {
+        Swal.fire({icon:"error",title:"Activation Unavailable",text:"Please reopen Manage Subscription and try again."});
     }
 
 };
@@ -23830,8 +23996,8 @@ win.print();
    ------------------------------------------------------
    ✓ Reads REAL learners from Firebase
    ✓ No manual learner count entry
-   ✓ Below 500 learners = KES 20 / learner / term
-   ✓ 500+ learners = KES 15 / learner / term
+   ✓ Below 500 learners = KES 30 / learner / term
+   ✓ 500+ learners = KES 25 / learner / term
    ✓ Annual = 3 terms less 15%
    ✓ Lifetime = annual price × 5
    ✓ Payment request sends package KEY only
@@ -23854,9 +24020,9 @@ let RASM_PAYMENT_PROCESSING = false;
 
 const RASM_LEARNER_SUBSCRIPTION = {
 
-    below500Rate: 20,
+    below500Rate: 30,
 
-    above500Rate: 15,
+    above500Rate: 25,
 
     annualDiscount: 0.15,
 
@@ -24399,7 +24565,7 @@ async function getRasmPaymentPackageQuote(
                 quote.termPrice,
 
             learnerCount:
-                quote.learnerCount,
+                learnerCount,
 
             rate:
                 quote.rate,
@@ -24422,7 +24588,7 @@ async function getRasmPaymentPackageQuote(
                 quote.annualPrice,
 
             learnerCount:
-                quote.learnerCount,
+                learnerCount,
 
             rate:
                 quote.rate,
@@ -24448,7 +24614,7 @@ async function getRasmPaymentPackageQuote(
                 quote.lifetimePrice,
 
             learnerCount:
-                quote.learnerCount,
+                learnerCount,
 
             rate:
                 quote.rate,
@@ -24477,7 +24643,7 @@ async function getRasmPaymentPackageQuote(
                 quote.annualPrice * 2,
 
             learnerCount:
-                quote.learnerCount,
+                learnerCount,
 
             rate:
                 quote.rate,
@@ -24500,7 +24666,7 @@ async function getRasmPaymentPackageQuote(
                 quote.annualPrice * 5,
 
             learnerCount:
-                quote.learnerCount,
+                learnerCount,
 
             rate:
                 quote.rate,
@@ -24523,7 +24689,7 @@ async function getRasmPaymentPackageQuote(
                 quote.annualPrice * 10,
 
             learnerCount:
-                quote.learnerCount,
+                learnerCount,
 
             rate:
                 quote.rate,
@@ -24947,7 +25113,7 @@ async function () {
     ================================================== */
 
     if (
-        quote.learnerCount <= 0
+        learnerCount <= 0
     ) {
 
         Swal.fire({
@@ -25060,7 +25226,7 @@ async function () {
                         Active learners:
 
                         <b>
-                            ${quote.learnerCount.toLocaleString()}
+                            ${learnerCount.toLocaleString()}
                         </b>
 
                     </div>
@@ -25166,7 +25332,7 @@ async function () {
                     packageName,
 
                     learnerCount:
-                        quote.learnerCount,
+                        learnerCount,
 
                     learnerRate:
                         quote.rate,
@@ -25231,7 +25397,7 @@ async function () {
                     packageName,
 
                     learnerCount:
-                        quote.learnerCount,
+                        learnerCount,
 
                     learnerRate:
                         quote.rate,
@@ -25441,7 +25607,7 @@ async function () {
                         👨‍🎓 Learners detected:
 
                         <b>
-                            ${quote.learnerCount.toLocaleString()}
+                            ${learnerCount.toLocaleString()}
                         </b>
 
                         <br>
@@ -25506,7 +25672,7 @@ async function () {
                     selectedPackage,
 
                 learnerCount:
-                    quote.learnerCount,
+                    learnerCount,
 
                 displayedAmount:
                     displayAmount
@@ -25693,8 +25859,8 @@ async function secureAccessCheck() {
    ================================================================
    NEW SUBSCRIPTION MODEL
    ------------------------------------------------
-   • Below 500 learners  → KES 20 / learner / term
-   • 500+ learners       → KES 15 / learner / term
+   • Below 500 learners  → KES 30 / learner / term
+   • 500+ learners       → KES 25 / learner / term
    • Annual              → 3 terms less 15%
    • Lifetime            → 5 × discounted annual price
    • Actual Firebase learner count is authoritative
@@ -25735,9 +25901,9 @@ let subscriptionLearnerFetchInProgress = false;
 window.RASM360_SUBSCRIPTION_CONFIG =
   window.RASM360_SUBSCRIPTION_CONFIG || {
 
-    below500Rate: 20,
+    below500Rate: 30,
 
-    above500Rate: 15,
+    above500Rate: 25,
 
     annualDiscount: 0.15,
 
@@ -27495,6 +27661,81 @@ function renderSubscriptionPlan(
       learnerLimitText
     );
 
+  /*
+   * School Management is a separate package from Exam Management.
+   * Apply the same tiered learner pricing to Exam Management and
+   * display the separate School Management entitlement alongside it.
+   */
+  const smPackage =
+    school.schoolManagementSubscription ||
+    school.schoolManagementPackage ||
+    {};
+
+  const smStatus =
+    school.schoolManagementSubscriptionStatus ||
+    smPackage.status ||
+    "not subscribed";
+
+  const smType =
+    school.schoolManagementSubscriptionType ||
+    smPackage.type ||
+    smPackage.subscriptionType ||
+    "";
+
+  const smActive =
+    typeof window.hasRasmPackageAccess === "function"
+      ? window.hasRasmPackageAccess("schoolManagement", school)
+      : ["active", "paid", "subscribed"].includes(String(smStatus).toLowerCase());
+
+  const smRate = learnerCount < 500 ? 30 : 25;
+  const smLearnerLimit =
+    Number(
+      smPackage.paidLearnerCount ||
+      smPackage.learnerLimit ||
+      school.schoolManagementPaidLearnerCount ||
+      school.schoolManagementLearnerLimit ||
+      learnerCount
+    ) || learnerCount;
+
+  const smStoredAmount =
+    Number(
+      smPackage.amountPaid ||
+      smPackage.subscriptionTermPrice ||
+      smPackage.termPrice ||
+      smPackage.amount ||
+      school.schoolManagementAmountPaid ||
+      school.schoolManagementSubscriptionTermPrice ||
+      0
+    ) || 0;
+
+  const smAmount =
+    smStoredAmount ||
+    (String(smType).toLowerCase() === "annual"
+      ? Math.round(learnerCount * smRate * 3 * 0.85)
+      : String(smType).toLowerCase() === "lifetime"
+        ? Math.round(learnerCount * smRate * 3 * 0.85) * 5
+        : learnerCount * smRate);
+
+  const smPlanLabel =
+    smType
+      ? String(smType).replace(/^./, c => c.toUpperCase())
+      : "Term";
+
+  const smStatusLabel =
+    smActive ? "Active" : String(smStatus).replace(/^./, c => c.toUpperCase());
+
+  const smSummaryHtml = `
+    <div style="margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.18)">
+      <div style="font-weight:800;color:#5eead4;margin-bottom:6px">School Management Subscription</div>
+      <strong>Plan:</strong> ${escapeSubscriptionHTML(smPlanLabel)}<br>
+      <strong>Status:</strong> ${escapeSubscriptionHTML(smStatusLabel)}<br>
+      <strong>Subscription:</strong> ${smActive ? escapeSubscriptionHTML(formatSubscriptionAmount(smAmount)) : "Not active"}<br>
+      <strong>Registered Learners:</strong> ${escapeSubscriptionHTML(learnerCount)}<br>
+      <strong>Current Rate:</strong> ${escapeSubscriptionHTML(formatSubscriptionAmount(smRate))} per learner / term<br>
+      <strong>Learner Limit:</strong> ${escapeSubscriptionHTML(smLearnerLimit.toLocaleString("en-KE"))} learners
+    </div>
+  `;
+
 
   const limitExceeded =
     learnerLimit > 0 &&
@@ -27534,6 +27775,8 @@ function renderSubscriptionPlan(
 
     <strong>Learner Limit:</strong>
     ${safeLearnerLimit}
+
+    ${smSummaryHtml}
 
   `;
 
@@ -119653,18 +119896,14 @@ window.show = function(section) {
     section === "checkResultsSection" &&
     typeof loadResultsFilters === "function"
   ) {
-    setTimeout(() => {
-      loadResultsFilters();
-    }, 50);
+    loadResultsFilters();
   }
 
   if (
     section === "withdrawRequestsSection" &&
     typeof window.loadWithdrawalRequests === "function"
   ) {
-    setTimeout(() => {
-      window.loadWithdrawalRequests();
-    }, 50);
+    window.loadWithdrawalRequests();
   }
 
   if (
@@ -119724,24 +119963,22 @@ if(toggle){
       section === "feeBalanceSection" &&
       typeof loadFeeBalanceStudents === "function"
     ) {
-      setTimeout(() => loadFeeBalanceStudents(), 50);
+      loadFeeBalanceStudents();
     }
 
     // ===============================
     // 💰 WALLET SECTION
     // ===============================
     if (section === "teacherWalletSection") {
-      setTimeout(() => {
-        window.loadTeacherWallet();
-        window.loadMyWithdrawals?.();
-      }, 50);
+      window.loadTeacherWallet();
+      window.loadMyWithdrawals?.();
     }
 
     if (
       section === "assignmentHelpSection" &&
       typeof window.loadAssignmentHelp === "function"
     ) {
-      setTimeout(() => window.loadAssignmentHelp(), 50);
+      window.loadAssignmentHelp();
     }
 
     // ===============================
@@ -119751,9 +119988,7 @@ if(toggle){
       section === "usersSection" &&
       typeof window.loadUsersTable === "function"
     ) {
-      setTimeout(() => {
-        window.loadUsersTable();
-      }, 50);
+      window.loadUsersTable();
     }
 
     if (typeof runSectionLogic === "function") {
@@ -154867,6 +155102,288 @@ window.loadICT=async function(){if(window.__RASM_LOGIN_COMPLETE!==true){if(windo
 #rasm360HostelRoot .h2subhead{margin:22px 0 10px;font-size:16px;font-weight:850;color:#0f172a;}
 #rasm360HostelRoot .h2card{min-width:0;}
 </style>
+
+
+
+<!-- =============================================================
+     RASM 360 — INDEPENDENT SCHOOL MANAGEMENT SUBSCRIPTION
+     Exam Management's existing subscription fields and payment flow
+     remain unchanged. These fields govern only the nine SM modules.
+============================================================= -->
+<script type="module" id="rasm360-independent-school-management-package">
+import { getApp } from "https://www.gstatic.com/firebasejs/9.17.1/firebase-app.js";
+import { getDatabase, ref, get, set, onValue } from "https://www.gstatic.com/firebasejs/9.17.1/firebase-database.js";
+const rasmSmDb = getDatabase(getApp());
+(function(){
+  'use strict';
+  const SCHOOL_MODULES = new Set([
+    'teachers','supportStaff','ict','attendanceSection','library',
+    'fees','transport','hostel','inventory'
+  ]);
+  const EXAM_SECTIONS_LOCAL = new Set(Array.isArray(window.EXAM_SECTIONS) ? window.EXAM_SECTIONS : [
+    'recordMarksSection','examResults','subjectChampions','meritListSection',
+    'subjectPerformance','genderPerformance','levelSummary','examAnalysisSection',
+    'groupByPathways','combineMarksByGrade','generateAssessmentReports',
+    'subjectRankingReport','generateBlankMerit','marksStatus'
+  ]);
+
+  function periodAccess(status, type, end, now){
+    status=String(status||'').toLowerCase().trim();
+    type=String(type||'').toLowerCase().trim();
+    let expiry=typeof end==='number' ? end : Number(end||0);
+    if(!Number.isFinite(expiry) || expiry<=0){
+      const parsed=Date.parse(String(end||''));
+      expiry=Number.isFinite(parsed) ? parsed : 0;
+    }else if(expiry>0 && expiry<100000000000){
+      expiry*=1000; // accept Unix seconds as well as JavaScript milliseconds
+    }
+    if(type==='lifetime' && ['active','paid','subscribed','lifetime'].includes(status)) return true;
+    return ['active','paid','subscribed'].includes(status) && expiry>now;
+  }
+  function schoolManagementActive(school){
+    const p=school.schoolManagementSubscription || school.schoolManagementPackage || {};
+    const status=school.schoolManagementSubscriptionStatus || p.status;
+    const type=school.schoolManagementSubscriptionType || p.type || p.subscriptionType;
+    const end=school.schoolManagementSubscriptionEndsAt || p.endsAt || p.subscriptionEndsAt;
+    return periodAccess(status,type,end,Date.now());
+  }
+  function examActive(school){
+    const status=String(school.subscriptionStatus||'').toLowerCase();
+    const type=String(school.subscriptionType||'').toLowerCase();
+    const end=Number(school.subscriptionEndsAt||school.subscriptionEndAt||school.subscriptionExpiresAt||school.subscriptionExpiry||0);
+    if(type==='lifetime' && ['active','paid','subscribed','lifetime'].includes(status)) return true;
+    return ['active','paid','subscribed'].includes(status) && end>Date.now();
+  }
+  function legacyTrialActive(school){
+    const status=String(school.subscriptionStatus||'').toLowerCase();
+    const end=Number(school.trialEndsAt||school.trialEndAt||school.trialExpiresAt||school.trialExpiry||0);
+    return ['trial','free_trial','freetrial'].includes(status) && end>Date.now();
+  }
+  window.hasRasmPackageAccess=function(which, school){
+    school=school || window.subscriptionData || window.__rasmLastVerifiedSchool || {};
+    if(legacyTrialActive(school)) return true;
+    return which==='schoolManagement' ? schoolManagementActive(school) : examActive(school);
+  };
+
+  // Keep the current session synchronized with Super Admin activation.
+  // The Super Admin writes these exact fields to schools/{schoolId}; a live
+  // listener updates the entitlement immediately without requiring sign-out.
+  let schoolPackageUnsubscribe=null;
+  let schoolPackageWatchId='';
+  function currentSchoolId(){
+    return String(window.schoolId||window.currentSchoolId||
+      localStorage.getItem('schoolId')||sessionStorage.getItem('schoolId')||
+      sessionStorage.getItem('currentSchoolId')||'').trim();
+  }
+  function startSchoolPackageWatcher(){
+    const sid=currentSchoolId();
+    if(!sid || schoolPackageWatchId===sid) return;
+    if(typeof schoolPackageUnsubscribe==='function'){
+      try{schoolPackageUnsubscribe();}catch(_){}
+    }
+    schoolPackageWatchId=sid;
+    schoolPackageUnsubscribe=onValue(ref(rasmSmDb,'schools/'+sid),snap=>{
+      if(!snap.exists()) return;
+      const fresh=snap.val()||{};
+      window.subscriptionData=fresh;
+      window.__rasmLastVerifiedSchool=fresh;
+      const allowed=window.hasRasmPackageAccess('examManagement',fresh) ||
+                    window.hasRasmPackageAccess('schoolManagement',fresh);
+      const record={allowed,checkedAt:Date.now(),school:fresh};
+      if(window.__subscriptionAccessCache && typeof window.__subscriptionAccessCache.set==='function'){
+        window.__subscriptionAccessCache.set(sid,record);
+      }
+      try{localStorage.setItem('rasm360_subscription_access_'+sid,JSON.stringify(record));}catch(_){}
+      document.dispatchEvent(new CustomEvent('rasm360:school-package-updated',{
+        detail:{schoolId:sid,schoolManagementActive:window.hasRasmPackageAccess('schoolManagement',fresh)}
+      }));
+    },error=>{
+      console.warn('[RASM 360] Live School Management subscription sync failed:',error);
+    });
+  }
+  window.startRasmSchoolPackageWatcher=startSchoolPackageWatcher;
+
+  // Also provide a one-shot authoritative refresh for cases where a user
+  // opens the app after activation but before the live listener starts.
+  window.refreshRasmSchoolManagementEntitlement=async function(){
+    const sid=currentSchoolId();
+    if(!sid) return false;
+    try{
+      const snap=await get(ref(rasmSmDb,'schools/'+sid));
+      if(!snap.exists()) return false;
+      const fresh=snap.val()||{};
+      window.subscriptionData=fresh;
+      window.__rasmLastVerifiedSchool=fresh;
+      const allowed=window.hasRasmPackageAccess('examManagement',fresh) ||
+                    window.hasRasmPackageAccess('schoolManagement',fresh);
+      const record={allowed,checkedAt:Date.now(),school:fresh};
+      if(window.__subscriptionAccessCache && typeof window.__subscriptionAccessCache.set==='function'){
+        window.__subscriptionAccessCache.set(sid,record);
+      }
+      try{localStorage.setItem('rasm360_subscription_access_'+sid,JSON.stringify(record));}catch(_){}
+      startSchoolPackageWatcher();
+      return window.hasRasmPackageAccess('schoolManagement',fresh);
+    }catch(error){
+      console.warn('[RASM 360] Could not refresh School Management entitlement:',error);
+      return false;
+    }
+  };
+  document.addEventListener('rasm360:login-complete',()=>{
+    startSchoolPackageWatcher();
+    window.refreshRasmSchoolManagementEntitlement();
+  });
+  if(window.__RASM_LOGIN_COMPLETE===true){
+    startSchoolPackageWatcher();
+    window.refreshRasmSchoolManagementEntitlement();
+  }
+
+  // The app shell may open when either independent package is active.
+  // Account-level deleted/locked/inactive flags still block the whole school.
+  window.checkSubscriptionAccess=async function(){
+    const sid=String(window.schoolId||window.currentSchoolId||localStorage.getItem('schoolId')||sessionStorage.getItem('schoolId')||sessionStorage.getItem('currentSchoolId')||'').trim();
+    if(!sid) throw new Error('NO_SCHOOL_ASSIGNED');
+    let school=null;
+    if(typeof window.rasmVerifySchoolFast==='function') school=await window.rasmVerifySchoolFast(sid);
+    else {
+      const snap=await get(ref(rasmSmDb,'schools/'+sid));
+      if(!snap.exists()) throw new Error('SCHOOL_NOT_FOUND');
+      school=snap.val()||{};
+    }
+    if(school.deleted===true) throw new Error('SCHOOL_DELETED');
+    if(school.locked===true) throw new Error('SCHOOL_LOCKED');
+    if(school.active===false) throw new Error('SCHOOL_INACTIVE');
+    window.subscriptionData=school;
+    window.__rasmLastVerifiedSchool=school;
+    const allowed=window.hasRasmPackageAccess('examManagement',school) || window.hasRasmPackageAccess('schoolManagement',school);
+    if(window.__subscriptionAccessCache && typeof window.__subscriptionAccessCache.set==='function'){
+      window.__subscriptionAccessCache.set(sid,{allowed,checkedAt:Date.now(),school});
+    }
+    if(typeof window.applyRolePermissions==='function') window.applyRolePermissions();
+    if(!allowed && typeof window.lockEntireSystem==='function'){
+      window.lockEntireSystem('Subscription Required','Choose either the Exam Management package, the School Management package, or both. Each package unlocks only its own modules.');
+    }
+    return allowed;
+  };
+
+  const originalCheckAccess=window.checkAccess;
+  if(typeof originalCheckAccess==='function'){
+    window.checkAccess=function(section){
+      if(SCHOOL_MODULES.has(section) && !window.hasRasmPackageAccess('schoolManagement')) return false;
+      if((section==='examManagement' || EXAM_SECTIONS_LOCAL.has(section)) && !window.hasRasmPackageAccess('examManagement')) return false;
+      return originalCheckAccess.apply(this,arguments);
+    };
+  }
+
+  const originalApplyPermissions=window.applyRolePermissions;
+  if(typeof originalApplyPermissions==='function'){
+    window.applyRolePermissions=function(){
+      const result=originalApplyPermissions.apply(this,arguments);
+      const sm=window.hasRasmPackageAccess('schoolManagement');
+      const exam=window.hasRasmPackageAccess('examManagement');
+      const subscriptionButton=document.getElementById('menuRasmSubscriptions');
+      if(subscriptionButton) subscriptionButton.style.display=String(window.currentUserRole||'').toLowerCase()==='admin'?'block':'none';
+      document.querySelectorAll('.sidebar button').forEach(btn=>{
+        const action=btn.getAttribute('onclick')||'';
+        const id=btn.id||'';
+        // Keep role-authorized School Management menu items visible when the
+        // package is inactive so selecting one can show the upgrade prompt.
+        // The section itself remains protected by the package check below.
+        if(!exam && (btn.closest('#examsMenu') || action.includes('examManagement'))){ btn.style.display='none'; }
+      });
+      return result;
+    };
+  }
+
+  // Replace generic browser alerts for School Management package locks
+  // with a clear SweetAlert upgrade prompt.
+  const originalShowForPackageGate = window.show;
+  if (typeof originalShowForPackageGate === 'function') {
+    window.show = function(section) {
+      if (SCHOOL_MODULES.has(section) && !window.hasRasmPackageAccess('schoolManagement')) {
+        const roleCanOpen = typeof originalCheckAccess === 'function'
+          ? originalCheckAccess(section)
+          : true;
+        if (roleCanOpen) {
+          Swal.fire({
+            icon: 'info',
+            title: 'School Management Subscription Required',
+            html: `<div style="text-align:center;line-height:1.7">
+              <p>This module is part of the <b>School Management Package</b>.</p>
+              <p>Upgrade your subscription to unlock all nine School Management modules:</p>
+              <div style="margin:12px auto;padding:12px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;color:#115e59;font-weight:700">
+                Teachers · Support Staff · ICT · Attendance · Library · Fees · Transport · Hostel · Inventory
+              </div>
+              <p style="font-size:13px;color:#64748b">Choose term, annual or lifetime access. Your Exam Management subscription remains separate.</p>
+            </div>`,
+            showCancelButton: true,
+            confirmButtonText: 'Upgrade Subscription',
+            cancelButtonText: 'Maybe Later',
+            confirmButtonColor: '#0f766e',
+            reverseButtons: true
+          }).then(result => {
+            if (result.isConfirmed && typeof window.showRasmPackages === 'function') {
+              window.showRasmPackages('Upgrade to the School Management Package to unlock all nine modules.');
+            }
+          });
+          return;
+        }
+      }
+      return originalShowForPackageGate.apply(this, arguments);
+    };
+  }
+
+  window.openRasmSchoolManagementActivation=async function(period){
+    const sid=String(window.schoolId||window.currentSchoolId||localStorage.getItem('schoolId')||sessionStorage.getItem('schoolId')||sessionStorage.getItem('currentSchoolId')||'').trim();
+    if(!sid){ Swal.fire('School Not Identified','Please sign in again.','error'); return; }
+    let learnerCount=0;
+    try {
+      const snap=await get(ref(rasmSmDb,'schools/'+sid+'/students'));
+      const students=snap.val()||{};
+      learnerCount=Object.values(students).filter(s=>s&&s.active===true&&s.deleted!==true).length;
+    } catch(e){ console.error(e); Swal.fire('Unable to Count Learners','Check your connection and try again.','error'); return; }
+    if(learnerCount<1){ Swal.fire('No Active Learners','Register active learners before requesting this subscription.','warning'); return; }
+    const learnerRate=learnerCount<500?30:25;
+    const term=Math.round(learnerCount*learnerRate);
+    const annual=Math.round(term*3*.85);
+    const lifetime=annual*5;
+    const choices={term:{amount:term,label:'One Term (90 days)'},annual:{amount:annual,label:'One Year (365 days)'},lifetime:{amount:lifetime,label:'Lifetime'}};
+    const choice=choices[period];
+    if(!choice){ Swal.fire('Invalid Period','Select a valid subscription period.','error'); return; }
+    const result=await Swal.fire({
+      title:'School Management Subscription',
+      html:`<div style="text-align:left;line-height:1.8"><b>Active learners:</b> ${learnerCount.toLocaleString()}<br><b>Rate:</b> KSh ${learnerRate} per learner per term<br><b>Period:</b> ${choice.label}<br><b>Amount:</b> <strong style="font-size:22px;color:#0f766e">KSh ${choice.amount.toLocaleString()}</strong><br><small>Annual price includes a 15% discount. Lifetime is five times the discounted annual price.</small><hr><div style="padding:10px;background:#ecfdf5;border-radius:9px;margin:10px 0"><b>How to pay</b><br>Send Money to <b>0792 755 676</b><br>Or send money to account <b>786535428</b><br>Pay the exact amount shown above, then enter your transaction details below.</div><label for="rasmSmMpesaCode">M-Pesa transaction code</label><input id="rasmSmMpesaCode" class="swal2-input" placeholder="Enter payment confirmation code"><label for="rasmSmPhone">M-Pesa phone number</label><input id="rasmSmPhone" class="swal2-input" value="${String(window.currentUserPhone||'').replace(/[^0-9+]/g,'')}" placeholder="07XXXXXXXX"></div>`,
+      showCancelButton:true,confirmButtonText:'Submit for Verification',preConfirm:()=>{
+        const code=String(document.getElementById('rasmSmMpesaCode')?.value||'').trim();
+        const phone=String(document.getElementById('rasmSmPhone')?.value||'').trim();
+        if(!code){Swal.showValidationMessage('Enter the M-Pesa transaction code.');return false;}
+        if(!phone){Swal.showValidationMessage('Enter the M-Pesa phone number.');return false;}
+        window.openRasmPaymentWhatsApp({schoolId:sid,schoolName:window.currentSchoolName||window.schoolName,packageName:'School Management Package',period:choice.label,learnerCount,amount:choice.amount,code,phone});
+        return {code,phone};
+      }
+    });
+    if(!result.isConfirmed) return;
+    const requestId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():('RASM-SM-'+Date.now()+'-'+Math.random().toString(36).slice(2,9));
+    const request={
+      type:'SCHOOL_MANAGEMENT_SUBSCRIPTION_REQUEST',requestId,schoolId:sid,
+      package:'school_management',packageName:'School Management Package',
+      subscriptionType:period,period,learnerCount,learnerRate,
+      termPrice:term,annualPrice:annual,lifetimePrice:lifetime,
+      calculatedAmount:choice.amount,amount:choice.amount,
+      phone:result.value.phone,mpesaCode:result.value.code,
+      status:'payment_pending',createdAt:Date.now()
+    };
+    try{
+      await set(ref(rasmSmDb,'adminNotifications/'+requestId),request);
+      try{await set(ref(rasmSmDb,'superadminNotifications/'+requestId),{...request,type:'RASM_SCHOOL_MANAGEMENT_PAYMENT'});}catch(_){/* secondary notification is optional */}
+      Swal.fire({icon:'success',title:'Request Submitted',text:'Your School Management payment request has been saved for Super Admin verification. WhatsApp opens with the payment details; press Send in WhatsApp to notify 0792 755 676. Exam Management access is not affected.'});
+    }catch(e){console.error(e);Swal.fire('Submission Failed',e.message||'Could not submit your request.','error');}
+  };
+
+  // Re-apply package visibility after the app's initial session setup.
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>window.applyRolePermissions&&window.applyRolePermissions());
+  else if(window.applyRolePermissions) window.applyRolePermissions();
+})();
+</script>
 
 </body>
 </html>
