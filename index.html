@@ -20,6 +20,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
   <meta name="apple-mobile-web-app-title" content="RASM 360">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
 
   <!-- ================= ICONS ================= -->
 
@@ -7323,6 +7325,45 @@ button.primary{
     .rasm360-menu-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 </style>
+
+<style id="rasm360-pwa-install-styles">
+#rasm360InstallPrompt{position:fixed;z-index:2147483000;left:16px;right:16px;bottom:18px;display:none;align-items:center;gap:12px;max-width:520px;margin:0 auto;padding:14px 16px;background:#fff;color:#172033;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.22);font:14px/1.4 Arial,sans-serif}
+#rasm360InstallPrompt.rasm-visible{display:flex}
+#rasm360InstallPrompt .rasm-install-copy{flex:1;min-width:0}
+#rasm360InstallPrompt strong{display:block;font-size:15px;margin-bottom:2px}
+#rasm360InstallPrompt button,#rasm360InstallHelp button{border:0;border-radius:9px;padding:10px 13px;font-weight:700;cursor:pointer}
+#rasm360InstallNow{background:#c90000;color:#fff;white-space:nowrap}
+#rasm360InstallDismiss{background:#f1f5f9;color:#334155;font-size:18px;padding:6px 10px}
+#rasm360InstallHelp{position:fixed;z-index:2147483001;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.6)}
+#rasm360InstallHelp.rasm-visible{display:flex}
+#rasm360InstallHelp .rasm-install-help-card{max-width:420px;width:100%;padding:22px;background:#fff;color:#172033;border-radius:16px;font:14px/1.6 Arial,sans-serif;box-shadow:0 15px 50px rgba(0,0,0,.3)}
+#rasm360InstallHelp h3{margin:0 0 12px;font-size:19px}
+#rasm360InstallHelp p{margin:10px 0}
+#rasm360InstallHelp button{background:#c90000;color:#fff;margin-top:8px}
+@media(max-width:480px){#rasm360InstallPrompt{left:10px;right:10px;bottom:10px;padding:12px}#rasm360InstallNow{padding:10px}}
+</style>
+
+<style id="rasm360-responsive-button-feedback">
+/* Keep taps responsive; do not wait for decorative transitions before showing feedback. */
+button, [role="button"] { touch-action: manipulation; }
+button:active, [role="button"]:active {
+  filter: brightness(.96);
+}
+.sidebar button, .sidebar .dropdown, .rasm360-menu-action {
+  transition-duration: .12s !important;
+}
+#rasm360MainMenuToggle {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#rasmLoggedInRoleBadge { user-select:none; }
+@media (prefers-reduced-motion: reduce) {
+  button, [role="button"], .sidebar button, .sidebar .dropdown {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}
+</style>
 </head>
 
 <body>
@@ -10979,7 +11020,7 @@ font-weight:bold;
 
   <hr>
 
-<div style="
+<div id="financeDashboardPanel" style="
     position:relative;
     overflow:hidden;
 
@@ -11017,7 +11058,7 @@ font-weight:bold;
 </div>
 <!-- ================= OVERALL SUMMARY ================= -->
 
-<div style="
+<div id="financeOverallCards" style="
 display:grid;
 grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
 gap:18px;
@@ -11097,7 +11138,7 @@ KES 0
     🏫 COLLECTION BY SCHOOL LEVEL
 </h3>
 
-<div style="
+<div id="financeLevelCards" style="
 display:grid;
 grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
 gap:18px;
@@ -11212,7 +11253,7 @@ Collected Fees
     box-shadow:0 4px 12px rgba(37,99,235,.30);
 ">
     💳 COLLECTION BY PAYMENT METHOD
-</h3><div style="
+</h3><div id="financePaymentCards" style="
 display:grid;
 grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
 gap:18px;
@@ -11279,6 +11320,127 @@ KES 0
 </div>
 
 </div>
+
+
+<style id="rasm360-finance-dashboard-visual-cleanup">
+  /* Finance Dashboard: calm, consistent surfaces with restrained semantic accents. */
+  #financeDashboardPanel{
+    background:#f8fafc!important;
+    background-image:none!important;
+    border:1px solid #e2e8f0!important;
+    border-radius:16px!important;
+    padding:clamp(16px,2.2vw,26px)!important;
+    box-shadow:0 4px 18px rgba(15,23,42,.06)!important;
+  }
+  #financeDashboardPanel > h2{
+    display:block!important;
+    width:fit-content!important;
+    max-width:100%!important;
+    margin:0 0 12px!important;
+    padding:0 0 0 12px!important;
+    background:transparent!important;
+    color:#0f172a!important;
+    border:0!important;
+    border-left:4px solid #2563eb!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    font-size:clamp(21px,2.3vw,27px)!important;
+    line-height:1.25!important;
+  }
+  #financeDashboardPanel > div[style*="Recorded Fee Year"]{
+    display:inline-flex!important;
+    align-items:center!important;
+    gap:5px!important;
+    margin:0 0 18px!important;
+    padding:7px 11px!important;
+    background:#fff!important;
+    color:#475569!important;
+    border:1px solid #e2e8f0!important;
+    border-radius:8px!important;
+    font-weight:600!important;
+  }
+  #financeDashboardPanel > h3{
+    display:block!important;
+    width:fit-content!important;
+    max-width:100%!important;
+    margin:26px 0 12px!important;
+    padding:0 0 0 10px!important;
+    background:transparent!important;
+    color:#1e293b!important;
+    border:0!important;
+    border-left:3px solid #94a3b8!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    font-size:clamp(16px,1.8vw,20px)!important;
+    line-height:1.35!important;
+  }
+  #financeOverallCards,#financeLevelCards,#financePaymentCards{
+    gap:14px!important;
+    margin-top:12px!important;
+  }
+  #financeOverallCards > div,
+  #financeLevelCards > div,
+  #financePaymentCards > div{
+    box-sizing:border-box!important;
+    min-width:0!important;
+    padding:17px 18px!important;
+    background:#fff!important;
+    color:#334155!important;
+    border:1px solid #e2e8f0!important;
+    border-left:4px solid #cbd5e1!important;
+    border-radius:11px!important;
+    box-shadow:0 2px 9px rgba(15,23,42,.045)!important;
+    transition:box-shadow .18s ease,border-color .18s ease,transform .18s ease!important;
+  }
+  #financeOverallCards > div:nth-child(1){border-left-color:#2563eb!important;}
+  #financeOverallCards > div:nth-child(2){border-left-color:#16a34a!important;}
+  #financeOverallCards > div:nth-child(3){border-left-color:#d97706!important;}
+  #financeLevelCards > div:nth-child(1){border-left-color:#64748b!important;}
+  #financeLevelCards > div:nth-child(2){border-left-color:#64748b!important;}
+  #financeLevelCards > div:nth-child(3){border-left-color:#64748b!important;}
+  #financeLevelCards > div:nth-child(4){border-left-color:#64748b!important;}
+  #financePaymentCards > div:nth-child(1){border-left-color:#64748b!important;}
+  #financePaymentCards > div:nth-child(2){border-left-color:#16a34a!important;}
+  #financePaymentCards > div:nth-child(3){border-left-color:#2563eb!important;}
+  #financeOverallCards > div:hover,
+  #financeLevelCards > div:hover,
+  #financePaymentCards > div:hover{
+    transform:translateY(-2px)!important;
+    box-shadow:0 7px 18px rgba(15,23,42,.08)!important;
+    border-color:#cbd5e1!important;
+  }
+  #financeOverallCards > div > div:first-child,
+  #financeLevelCards > div > div:first-child,
+  #financePaymentCards > div > div:first-child{
+    color:#64748b!important;
+    font-size:13px!important;
+    font-weight:650!important;
+    letter-spacing:.01em!important;
+  }
+  #financeOverallCards h2,
+  #financeLevelCards h2,
+  #financePaymentCards h2{
+    margin:9px 0 0!important;
+    color:#0f172a!important;
+    font-size:clamp(20px,2vw,25px)!important;
+    font-weight:800!important;
+    line-height:1.25!important;
+    overflow-wrap:anywhere!important;
+  }
+  #financeLevelCards > div > div:last-child{
+    color:#94a3b8!important;
+    font-size:12px!important;
+  }
+  @media(max-width:600px){
+    #financeDashboardPanel{margin:14px 0!important;}
+    #financeOverallCards,#financeLevelCards,#financePaymentCards{
+      grid-template-columns:repeat(auto-fit,minmax(145px,1fr))!important;
+    }
+  }
+  @media(prefers-reduced-motion:reduce){
+    #financeDashboardPanel *{transition:none!important;}
+  }
+</style>
 
 <!-- ================= SCHOOL FEE MODAL ================= -->
 
@@ -17733,7 +17895,9 @@ window.rasmGet = firebaseGet;
    the cache. This keeps the application usable on weak networks.
 ============================================================ */
 (function installFastDataBridge(){
-  const CACHE_PREFIX = "rasm360_cache_v1:";
+  const CACHE_PREFIX = "rasm360_cache_v2:";
+  const LEGACY_CACHE_PREFIX = "rasm360_cache_v1:";
+  const CACHE_TTL_MS = 15 * 60 * 1000;
   const MAX_ITEM_BYTES = 850000;
   const MAX_TOTAL_BYTES = 4200000;
   const MAX_CACHEABLE_CHILDREN = 200;
@@ -17758,6 +17922,10 @@ window.rasmGet = firebaseGet;
     "supportPayroll", "supportSalaryPayments", "supportAttendance",
     "teacherAttendance", "supportAdvances", "payroll", "financeRecords", "transactions"
   ]);
+  const ALWAYS_FRESH_PATHS = new Set([
+    "subscription", "subscriptions", "permissions", "roles",
+    "paymentStatus", "billing", "adminUsers", "schoolSettings"
+  ]);
 
   function referencePath(firebaseRef){
     try {
@@ -17770,6 +17938,9 @@ window.rasmGet = firebaseGet;
     const path = referencePath(firebaseRef);
     const parts = path.split("/").filter(Boolean);
     if (!parts.length) return true;
+    // Access control, billing and subscription state must never be served
+    // from a stale local snapshot.
+    if (parts.some(part => ALWAYS_FRESH_PATHS.has(String(part)))) return true;
     // A school root contains multiple modules; the global users root may
     // contain all school accounts. Never cache either whole root.
     if (parts.length === 1 && (parts[0] === "users" || parts[0] === "schools")) return true;
@@ -17789,10 +17960,35 @@ window.rasmGet = firebaseGet;
     if (metrics) metrics[name] = Number(metrics[name] || 0) + amount;
   }
 
-  function cacheKey(firebaseRef){
-    try { return CACHE_PREFIX + String(firebaseRef?.toString?.() || firebaseRef?.path || "unknown"); }
-    catch (_) { return CACHE_PREFIX + "unknown"; }
+  function activeCacheIdentity(){
+    const uid = String(auth?.currentUser?.uid || window.currentUser?.uid || "");
+    const schoolId = String(window.schoolId || sessionStorage.getItem("schoolId") || "");
+    const role = String(window.currentUserRole || window.currentUser?.role || "unknown");
+    // Never persist or serve cached school data without a verified account
+    // and an active school context. Keep role changes isolated as well.
+    if (!uid || !schoolId || window.__RASM_LOGIN_COMPLETE !== true) return null;
+    return { uid, schoolId, role };
   }
+
+  function cacheKey(firebaseRef){
+    try {
+      const identity = activeCacheIdentity();
+      if (!identity) return null;
+      const path = String(firebaseRef?.toString?.() || firebaseRef?.path || "unknown");
+      return CACHE_PREFIX + encodeURIComponent(identity.uid) + ":" +
+        encodeURIComponent(identity.schoolId) + ":" +
+        encodeURIComponent(identity.role) + ":" + path;
+    } catch (_) { return null; }
+  }
+
+  // Remove the old globally-scoped cache once. It did not separate school
+  // accounts, so it must not remain eligible for future reads.
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(LEGACY_CACHE_PREFIX)) localStorage.removeItem(key);
+    }
+  } catch (_) {}
 
   function makeSnapshot(value, key = null, path = ""){
     const has = value !== null && value !== undefined;
@@ -17822,9 +18018,16 @@ window.rasmGet = firebaseGet;
   function readCache(firebaseRef){
     if (bypassCacheForPath(firebaseRef)) return null;
     try {
-      const raw = localStorage.getItem(cacheKey(firebaseRef));
+      const key = cacheKey(firebaseRef);
+      if (!key) return null;
+      const raw = localStorage.getItem(key);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
+      const savedAt = Number(parsed?.savedAt || 0);
+      if (!savedAt || savedAt > Date.now() + 60000 || Date.now() - savedAt > CACHE_TTL_MS) {
+        localStorage.removeItem(key);
+        return null;
+      }
       return parsed && Object.prototype.hasOwnProperty.call(parsed, "value")
         ? makeSnapshot(parsed.value, parsed.key, parsed.path || "")
         : null;
@@ -17845,6 +18048,14 @@ window.rasmGet = firebaseGet;
         total += v.length;
         try { entries.push({ k, t: JSON.parse(v).savedAt || 0, n: v.length }); } catch (_) { entries.push({ k, t: 0, n: v.length }); }
       }
+      // Expire old snapshots proactively, even when the storage budget is
+      // not yet full. This keeps stale learner/finance data from lingering.
+      const expired = entries.filter(entry => !entry.t || now - entry.t > CACHE_TTL_MS);
+      for (const entry of expired) {
+        localStorage.removeItem(entry.k);
+        total -= entry.n;
+      }
+      entries = entries.filter(entry => entry.t && now - entry.t <= CACHE_TTL_MS);
       entries.sort((a,b) => a.t - b.t);
       while (total > MAX_TOTAL_BYTES && entries.length) {
         const e = entries.shift();
@@ -17873,12 +18084,14 @@ window.rasmGet = firebaseGet;
         return;
       }
       const value = snapshot?.val?.();
+      const key = cacheKey(firebaseRef);
+      if (!key) return;
       const payload = JSON.stringify({ value, key: snapshot?.key ?? null, path: referencePath(firebaseRef), savedAt: Date.now() });
       if (payload.length > MAX_ITEM_BYTES) {
         addCacheMetric("cacheSkippedLarge");
         return;
       }
-      localStorage.setItem(cacheKey(firebaseRef), payload);
+      localStorage.setItem(key, payload);
       // Sweep at most once every 30 seconds instead of walking every localStorage
       // entry after each tiny live update.
       sweepCache(false);
@@ -17918,13 +18131,27 @@ window.rasmGet = firebaseGet;
   }
 
   async function queueWrite(op, firebaseRef, value){
+    const uid = String(auth?.currentUser?.uid || "");
+    const schoolId = String(window.schoolId || sessionStorage.getItem("schoolId") || "");
+    const path = referencePath(firebaseRef);
+    // Do not queue writes against an anonymous, expired, or ambiguous session.
+    if (!uid || !schoolId || window.__RASM_LOGIN_COMPLETE !== true || !path ||
+        path.split("/").some(part => part === "." || part === "..")) {
+      console.error("Offline write rejected: authenticated school context or database path is missing.");
+      return false;
+    }
     const payload = {
       op,
-      path: String(firebaseRef?.path || ""),
+      path,
       value: value === undefined ? null : value,
-      schoolId: String(window.schoolId || sessionStorage.getItem("schoolId") || localStorage.getItem("schoolId") || ""),
-      uid: String(window.currentUser?.uid || auth?.currentUser?.uid || sessionStorage.getItem("userUid") || ""),
-      createdAt: Date.now()
+      schoolId,
+      uid,
+      operationId: (window.crypto?.randomUUID ? window.crypto.randomUUID() :
+        ("r360-" + Date.now() + "-" + Math.random().toString(36).slice(2))),
+      status: "pending",
+      attempts: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
     };
     try {
       const idb = await openWriteDB();
@@ -17966,6 +18193,44 @@ window.rasmGet = firebaseGet;
     } catch (_) {}
   }
 
+  async function updateQueuedWrite(id, patch){
+    const idb = await openWriteDB();
+    return new Promise((resolve, reject) => {
+      const tx = idb.transaction(WRITE_STORE, "readwrite");
+      const store = tx.objectStore(WRITE_STORE);
+      const request = store.get(id);
+      request.onsuccess = () => {
+        if (!request.result) return;
+        store.put({ ...request.result, ...patch, updatedAt: Date.now() });
+      };
+      request.onerror = () => reject(request.error || new Error("Unable to read queued write"));
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error("Unable to update queued write"));
+      tx.onabort = () => reject(tx.error || new Error("Queued write update aborted"));
+    });
+  }
+
+  // Failed writes remain available for inspection and explicit retry; they are
+  // not hammered on every reconnect when Firebase has rejected them permanently.
+  window.getOfflineWriteStatus = async function(){
+    const rows = await getQueuedWrites();
+    return {
+      pending: rows.filter(x => (x.status || "pending") === "pending").length,
+      failed: rows.filter(x => x.status === "failed").length,
+      total: rows.length,
+      items: rows.map(x => ({ id:x.id, op:x.op, path:x.path, status:x.status || "pending", attempts:x.attempts || 0, lastError:x.lastError || "", createdAt:x.createdAt }))
+    };
+  };
+
+  window.retryOfflineWrite = async function(id){
+    const rows = await getQueuedWrites();
+    const item = rows.find(x => Number(x.id) === Number(id));
+    if (!item) return false;
+    await updateQueuedWrite(item.id, { status:"pending", lastError:"", failedAt:null });
+    if (navigator.onLine !== false) await window.flushOfflineWrites();
+    return true;
+  };
+
   function isTransientNetworkError(error){
     const code = String(error?.code || "").toLowerCase();
     const msg = String(error?.message || error || "").toLowerCase();
@@ -17979,7 +18244,7 @@ window.rasmGet = firebaseGet;
   let syncInProgress = false;
   window.flushOfflineWrites = async function(){
     if (syncInProgress || navigator.onLine === false) return;
-    const currentUid = String(auth?.currentUser?.uid || window.currentUser?.uid || "");
+    const currentUid = String(auth?.currentUser?.uid || "");
     const currentSchool = String(window.schoolId || sessionStorage.getItem("schoolId") || localStorage.getItem("schoolId") || "");
     if (!currentUid || !currentSchool) return;
 
@@ -17987,19 +18252,42 @@ window.rasmGet = firebaseGet;
     try {
       const queued = await getQueuedWrites();
       for (const item of queued) {
+        // A school/account switch can happen while a sync batch is running.
+        // Re-check immediately before each write, not just once per batch.
+        const liveUid = String(auth?.currentUser?.uid || "");
+        const liveSchool = String(window.schoolId || sessionStorage.getItem("schoolId") || "");
+        if (liveUid !== currentUid || liveSchool !== currentSchool) break;
         if (String(item.uid || "") !== currentUid || String(item.schoolId || "") !== currentSchool) continue;
+        if (item.status === "failed") continue;
+        if (!item.path || item.path.split("/").some(part => part === "." || part === "..") ||
+            !["set", "update", "remove"].includes(item.op)) {
+          const validationError = "Invalid queued operation or database path; review the original action.";
+          try { await updateQueuedWrite(item.id, { status:"failed", attempts:Number(item.attempts || 0) + 1, lastError:validationError, failedAt:Date.now() }); }
+          catch (metaError) { console.warn("Could not mark invalid queued write:", metaError); }
+          console.error("Offline write requires attention because its operation or path is invalid:", item.id);
+          continue;
+        }
         try {
           const target = ref(db, item.path);
           if (item.op === "set") await firebaseSet(target, item.value);
           else if (item.op === "update") await firebaseUpdate(target, item.value || {});
           else if (item.op === "remove") await firebaseRemove(target);
           await deleteQueuedWrite(item.id);
-          console.info("☁️ Offline write synchronized:", item.op, item.path);
+          console.info("☁️ Offline write synchronized:", item.op, item.path, item.operationId || "");
           window.__RASM_WRITE_TRACKER?.synced?.();
         } catch (err) {
-          if (isTransientNetworkError(err)) break;
-          console.warn("⚠️ Queued write retained after sync error:", err);
-          break;
+          const attempts = Number(item.attempts || 0) + 1;
+          const lastError = String(err?.message || err || "Unknown Firebase write error").slice(0, 500);
+          if (isTransientNetworkError(err)) {
+            try { await updateQueuedWrite(item.id, { attempts, lastError, status:"pending" }); } catch (metaError) { console.warn("Could not update offline retry metadata:", metaError); }
+            break; // Preserve ordering while the network/service is unavailable.
+          }
+          // Permission, validation and other permanent failures should not block
+          // unrelated queued writes or retry forever without user intervention.
+          try { await updateQueuedWrite(item.id, { attempts, lastError, status:"failed", failedAt:Date.now() }); }
+          catch (metaError) { console.warn("Could not mark rejected offline write:", metaError); }
+          console.error("Queued write needs attention and was retained:", item.id, item.path, err);
+          window.dispatchEvent(new CustomEvent("rasm:offline-write-failed", { detail:{ id:item.id, path:item.path, error:lastError } }));
         }
       }
     } finally {
@@ -18017,7 +18305,7 @@ window.rasmGet = firebaseGet;
     try {
       try { return await firebaseSet(firebaseRef, value); }
       catch (err) {
-        if (isTransientNetworkError(err) && await queueWrite("set", firebaseRef, value)) { outcome = "queued"; return undefined; }
+        if (isTransientNetworkError(err) && await queueWrite("set", firebaseRef, value)) { outcome = "queued"; return { __rasmQueued:true }; }
         outcome = "error"; throw err;
       }
     } catch (err) { outcome = "error"; throw err; }
@@ -18030,7 +18318,7 @@ window.rasmGet = firebaseGet;
     try {
       try { return await firebaseUpdate(firebaseRef, value); }
       catch (err) {
-        if (isTransientNetworkError(err) && await queueWrite("update", firebaseRef, value)) { outcome = "queued"; return undefined; }
+        if (isTransientNetworkError(err) && await queueWrite("update", firebaseRef, value)) { outcome = "queued"; return { __rasmQueued:true }; }
         outcome = "error"; throw err;
       }
     } catch (err) { outcome = "error"; throw err; }
@@ -18043,7 +18331,7 @@ window.rasmGet = firebaseGet;
     try {
       try { return await firebaseRemove(firebaseRef); }
       catch (err) {
-        if (isTransientNetworkError(err) && await queueWrite("remove", firebaseRef, null)) { outcome = "queued"; return undefined; }
+        if (isTransientNetworkError(err) && await queueWrite("remove", firebaseRef, null)) { outcome = "queued"; return { __rasmQueued:true }; }
         outcome = "error"; throw err;
       }
     } catch (err) { outcome = "error"; throw err; }
@@ -18769,17 +19057,44 @@ window.exportAuditTrailCSV = function() {
   URL.revokeObjectURL(url);
 };
 
-// Capture meaningful user-triggered UI actions across the application.
-// Sensitive field values are deliberately NOT recorded.
+// Capture meaningful UI actions without putting Firebase work on the click path.
+// Audit writes are deferred until the browser is idle and rapid duplicate taps are coalesced.
+const rasmAuditClickCooldown = new WeakMap();
+function scheduleRasmAuditWrite(action, details, section) {
+  const run = () => {
+    try {
+      Promise.resolve(window.logAuditAction(action, details, section))
+        .catch(error => console.warn("Deferred audit write failed:", error));
+    } catch (error) {
+      console.warn("Deferred audit write failed:", error);
+    }
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(run, { timeout: 1200 });
+  } else {
+    setTimeout(run, 0);
+  }
+}
 document.addEventListener("click", event => {
-  const btn = event.target.closest("button");
-  if (!btn || btn.dataset.audit === "false") return;
+  const target = event.target;
+  const btn = target && typeof target.closest === "function" ? target.closest("button") : null;
+  if (!btn || btn.disabled || btn.dataset.audit === "false") return;
+
+  // Menu launchers and mirrored popup actions are navigation chrome, not separate audited work.
+  if (btn.id === "rasm360MainMenuToggle" || btn.id === "menuToggle" ||
+      btn.classList.contains("rasm360-menu-action")) return;
+
+  const now = Date.now();
+  const previous = rasmAuditClickCooldown.get(btn) || 0;
+  if (now - previous < 900) return;
+  rasmAuditClickCooldown.set(btn, now);
+
   const label = (btn.innerText || btn.getAttribute("aria-label") || btn.id || "Button").replace(/\s+/g," ").trim().slice(0,180);
   if (!label || label === "Refresh" || label === "Export CSV" || label === "Clear Filters") return;
   const section = window.currentSection || window.__activeSection || btn.closest("section")?.id || "";
   const onclick = btn.getAttribute("onclick") || "";
   const action = label || onclick || "Button Click";
-  window.logAuditAction(action, onclick ? `UI action: ${onclick.slice(0,500)}` : "UI button clicked", section);
+  scheduleRasmAuditWrite(action, onclick ? `UI action: ${onclick.slice(0,500)}` : "UI button clicked", section);
 }, true);
 
 document.addEventListener("submit", event => {
@@ -18793,7 +19108,8 @@ document.addEventListener("change", event => {
   if (!el || el.dataset.audit === "false") return;
   if (!(el.matches("select") || el.matches("input[type=date]") || el.matches("input[type=checkbox]"))) return;
   if (el.id && /^audit/i.test(el.id)) return;
-  window.logAuditAction(`Changed: ${el.getAttribute("aria-label") || el.name || el.id || el.tagName}`, "A system setting/filter/input was changed", window.currentSection || "");
+  const label = `Changed: ${el.getAttribute("aria-label") || el.name || el.id || el.tagName}`;
+  scheduleRasmAuditWrite(label, "A system setting/filter/input was changed", window.currentSection || "");
 }, true);
 
 /* ===================================
@@ -19142,10 +19458,16 @@ window.logout = async function () {
     }
 
     // =========================
-    // CLEAR STORAGE (SAFE RESET)
+    // CLEAR RASM AUTH/ SCHOOL SESSION ONLY
+    // Preserve unrelated site preferences and other origin-scoped data.
     // =========================
-    localStorage.clear();
-    sessionStorage.clear();
+    ["schoolId", "schoolName", "schoolMotto", "currentUser", "currentSchoolId", "username"].forEach(key => {
+      try { localStorage.removeItem(key); } catch (_) {}
+      try { sessionStorage.removeItem(key); } catch (_) {}
+    });
+    ["userUid", "currentSchoolId", "schoolId"].forEach(key => {
+      try { sessionStorage.removeItem(key); } catch (_) {}
+    });
 
     // =========================
     // RESET GLOBAL STATE
@@ -19389,6 +19711,9 @@ const schoolData = {
       localStorage.setItem("currentUser", JSON.stringify(userData));
       if (typeof window.applyRolePermissions === "function") {
         window.applyRolePermissions();
+      }
+      if (typeof updateLoggedInRoleBadge === "function") {
+        updateLoggedInRoleBadge(userData);
       }
     }
 
@@ -27750,6 +28075,7 @@ function renderSubscriptionPlan(
 
   planEl.innerHTML = `
 
+    <div style="font-weight:800;color:#5eead4;margin-bottom:6px">Exams Management Subscription</div>
     <strong>Plan:</strong>
     ${safePlan}
     <br>
@@ -32857,51 +33183,24 @@ function () {
         });
     }
 
-    const listHTML =
+    const list = document.createElement("ul");
+    list.style.cssText = "list-style:none;padding:0;margin:0;";
+    names.forEach((name, index) => {
+        const item = document.createElement("li");
+        item.style.cssText = "padding:6px 0;border-bottom:1px solid #eee;";
+        item.textContent = `${index + 1}. ${name}`;
+        list.appendChild(item);
+    });
 
-        names
-
-        .map((name, index) =>
-
-            `
-            <li style="
-                padding:6px 0;
-                border-bottom:1px solid #eee;
-            ">
-                ${index + 1}. ${name}
-            </li>
-            `
-        )
-
-        .join("");
+    const previewContainer = document.createElement("div");
+    previewContainer.style.cssText = "max-height:350px;overflow:auto;text-align:left;padding-right:10px;";
+    previewContainer.appendChild(list);
 
     Swal.fire({
-
-        title:
-            `Preview (${names.length} Learners)`,
-
-        html:
-            `
-            <div style="
-                max-height:350px;
-                overflow:auto;
-                text-align:left;
-                padding-right:10px;
-            ">
-                <ul style="
-                    list-style:none;
-                    padding:0;
-                    margin:0;
-                ">
-                    ${listHTML}
-                </ul>
-            </div>
-            `,
-
+        title: `Preview (${names.length} Learners)`,
+        html: previewContainer,
         width: 500,
-
-        confirmButtonColor:
-            "#2563eb"
+        confirmButtonColor: "#2563eb"
     });
 };
 
@@ -48154,95 +48453,6 @@ Printed on ${generated}
 
 
 
-
-
-<!-- RASM 360 — INSTALLABLE APP EXPERIENCE -->
-<style id="rasm360-install-experience-styles">
-#rasm360InstallPrompt{
-  position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));
-  transform:translate(-50%,18px);z-index:2147483647;
-  width:min(520px,calc(100vw - 28px));display:none;align-items:center;gap:12px;
-  padding:13px 14px;background:#fff;color:#111827;border:1px solid #dbe3ee;
-  border-radius:16px;box-shadow:0 16px 48px rgba(15,23,42,.24);
-  font:14px/1.4 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
-  opacity:0;transition:opacity .22s ease,transform .22s ease;
-}
-#rasm360InstallPrompt.rasm-visible{display:flex;opacity:1;transform:translate(-50%,0)}
-#rasm360InstallPrompt .rasm-install-icon{width:46px;height:46px;flex:0 0 46px;border-radius:12px;object-fit:cover}
-#rasm360InstallPrompt .rasm-install-copy{min-width:0;flex:1}
-#rasm360InstallPrompt .rasm-install-copy strong{display:block;font-size:14px;font-weight:850;color:#111827}
-#rasm360InstallPrompt .rasm-install-copy span{display:block;margin-top:2px;font-size:12px;color:#64748b}
-#rasm360InstallNow{border:0;border-radius:10px;background:#c90000;color:#fff;padding:10px 14px;font-weight:800;cursor:pointer;white-space:nowrap}
-#rasm360InstallDismiss{border:0;background:transparent;color:#64748b;font-size:22px;line-height:1;padding:4px;cursor:pointer}
-#rasm360InstallHelp{position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.58)}
-#rasm360InstallHelp.rasm-visible{display:flex}
-#rasm360InstallHelp .rasm-install-help-card{width:min(420px,100%);padding:22px;background:#fff;border-radius:18px;box-shadow:0 20px 60px #0003;color:#111827;font:14px/1.55 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
-#rasm360InstallHelp h3{font-size:18px;margin:0 0 9px}
-#rasm360InstallHelp p{margin:8px 0;color:#475569}
-#rasm360InstallHelp button{margin-top:12px;border:0;border-radius:9px;padding:10px 16px;background:#c90000;color:#fff;font-weight:800;cursor:pointer}
-@media(max-width:480px){#rasm360InstallPrompt{gap:9px;padding:11px}#rasm360InstallPrompt .rasm-install-icon{width:40px;height:40px;flex-basis:40px}#rasm360InstallNow{padding:9px 11px;font-size:12px}}
-@media (display-mode:standalone){#rasm360InstallPrompt{display:none!important}}
-</style>
-<div id="rasm360InstallPrompt" role="region" aria-label="Install RASM 360 app" aria-live="polite">
-  <img class="rasm-install-icon" src="./icons/icon-192.png" alt="RASM 360 app icon">
-  <div class="rasm-install-copy"><strong>Install RASM 360</strong><span>Get faster access from your home screen.</span></div>
-  <button id="rasm360InstallNow" type="button">Install</button>
-  <button id="rasm360InstallDismiss" type="button" aria-label="Dismiss install prompt">×</button>
-</div>
-<div id="rasm360InstallHelp" role="dialog" aria-modal="true" aria-labelledby="rasm360InstallHelpTitle">
-  <div class="rasm-install-help-card">
-    <h3 id="rasm360InstallHelpTitle">Add RASM 360 to your Home Screen</h3>
-    <p><b>iPhone or iPad:</b> Open this website in Safari, tap the Share button, choose <b>Add to Home Screen</b>, then tap <b>Add</b>.</p>
-    <p><b>Other browsers:</b> Open the browser menu and look for <b>Install app</b> or <b>Add to Home Screen</b>.</p>
-    <button type="button" id="rasm360InstallHelpClose">Got it</button>
-  </div>
-</div>
-<script id="rasm360-install-experience">
-(function(){
-  'use strict';
-  if(window.__RASM360_INSTALL_EXPERIENCE__) return;
-  window.__RASM360_INSTALL_EXPERIENCE__=true;
-  var deferredPrompt=null, promptBox, installBtn, dismissBtn, helpBox;
-  var dismissedKey='rasm360_install_prompt_dismissed_v1';
-  function standalone(){return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;}
-  function dismissed(){try{return localStorage.getItem(dismissedKey)==='1';}catch(_){return false;}}
-  function show(){if(!promptBox||standalone()||dismissed())return;promptBox.style.display='flex';requestAnimationFrame(function(){promptBox.classList.add('rasm-visible');});}
-  function hide(){if(!promptBox)return;promptBox.classList.remove('rasm-visible');setTimeout(function(){if(!promptBox.classList.contains('rasm-visible'))promptBox.style.display='none';},240);}
-  function showHelp(){if(helpBox)helpBox.classList.add('rasm-visible');}
-  function closeHelp(){if(helpBox)helpBox.classList.remove('rasm-visible');}
-  function init(){
-    promptBox=document.getElementById('rasm360InstallPrompt');
-    installBtn=document.getElementById('rasm360InstallNow');
-    dismissBtn=document.getElementById('rasm360InstallDismiss');
-    helpBox=document.getElementById('rasm360InstallHelp');
-    if(!promptBox||!installBtn)return;
-    installBtn.addEventListener('click',async function(){
-      if(!deferredPrompt){showHelp();return;}
-      deferredPrompt.prompt();
-      try{await deferredPrompt.userChoice;}catch(_){}
-      deferredPrompt=null;hide();
-    });
-    dismissBtn.addEventListener('click',function(){hide();try{localStorage.setItem(dismissedKey,'1');}catch(_){}});
-    var close=document.getElementById('rasm360InstallHelpClose');
-    if(close)close.addEventListener('click',closeHelp);
-    if(helpBox)helpBox.addEventListener('click',function(e){if(e.target===helpBox)closeHelp();});
-    if(standalone())return;
-    // iOS Safari does not emit beforeinstallprompt; show platform-specific guidance.
-    var ua=navigator.userAgent||'';
-    var isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-    var isSafari=/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
-    if(isIOS&&isSafari){setTimeout(show,1800);return;}
-    if(!('serviceWorker' in navigator))return;
-    // Chromium browsers fire this only when their installability requirements are met.
-    window.addEventListener('beforeinstallprompt',function(e){
-      e.preventDefault();deferredPrompt=e;show();
-    });
-    window.addEventListener('appinstalled',function(){deferredPrompt=null;hide();});
-  }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
-})();
-</script>
-
 </body>
 
 
@@ -62983,21 +63193,20 @@ window.editLearnerName = async function(studentId) {
 // ======================================================
 // 🚀 AUTO LOAD MORE ON SCROLL
 // ======================================================
+let rasmStudentScrollFramePending = false;
 window.addEventListener("scroll", () => {
-
-  const state = window.__studentPagination;
-
-  if (state.loading || state.finished) return;
-
-  // detect near bottom
-  const nearBottom =
-    (window.innerHeight + window.scrollY) >=
-    (document.body.offsetHeight - 300);
-
-  if (nearBottom) {
-    renderNextStudentsBatch();
-  }
-});
+  if (rasmStudentScrollFramePending) return;
+  rasmStudentScrollFramePending = true;
+  requestAnimationFrame(() => {
+    rasmStudentScrollFramePending = false;
+    const state = window.__studentPagination;
+    if (!state || state.loading || state.finished) return;
+    const nearBottom =
+      (window.innerHeight + window.scrollY) >=
+      (document.documentElement.scrollHeight - 300);
+    if (nearBottom) renderNextStudentsBatch();
+  });
+}, { passive: true });
 
 async function generateSubjectPerformance(selectedGrade, selectedExamPeriod) {
 
@@ -79150,16 +79359,17 @@ window.addSupportStaff = async function () {
 
       const staffId = editingSupportStaffId;
       const updatedPayload = { ...payload, updatedAt: Date.now() };
-      const staffWrite = rasmBackgroundUpdate(
+      const staffWrite = await rasmBackgroundUpdate(
         schoolRef(`supportStaff/${staffId}`),
         updatedPayload
       );
-      staffWrite.catch(error => console.error("Support staff update failed:", error));
 
       Swal.fire(
-        "Updated",
-        "Support staff updated successfully",
-        "success"
+        staffWrite?.__rasmQueued ? "Saved Offline" : "Updated",
+        staffWrite?.__rasmQueued
+          ? "The update is safely queued on this device and will sync when the connection returns."
+          : "Support staff update confirmed by the database.",
+        staffWrite?.__rasmQueued ? "info" : "success"
       );
 
       editingSupportStaffId = null;
@@ -79172,12 +79382,14 @@ window.addSupportStaff = async function () {
         payload
       );
       const newRef = staffWrite.ref;
-      staffWrite.promise.catch(error => console.error("Support staff create failed:", error));
+      const writeResult = await staffWrite.promise;
 
       Swal.fire(
-        "Success",
-        "Support staff added successfully",
-        "success"
+        writeResult?.__rasmQueued ? "Saved Offline" : "Success",
+        writeResult?.__rasmQueued
+          ? "The new staff record is safely queued on this device and will sync when the connection returns."
+          : "Support staff record confirmed by the database.",
+        writeResult?.__rasmQueued ? "info" : "success"
       );
     }
 
@@ -80013,20 +80225,20 @@ async function updateSupportSummary(list = []) {
 // =========================================================
 // 🚀 INFINITE SCROLL
 // =========================================================
+let rasmSupportStaffScrollFramePending = false;
 window.addEventListener("scroll", () => {
-
-  const state = window.__supportStaffPagination;
-
-  if (state.loading || state.finished) return;
-
-  const nearBottom =
-    (window.innerHeight + window.scrollY) >=
-    (document.body.offsetHeight - 300);
-
-  if (nearBottom) {
-    renderNextSupportStaffBatch();
-  }
-});
+  if (rasmSupportStaffScrollFramePending) return;
+  rasmSupportStaffScrollFramePending = true;
+  requestAnimationFrame(() => {
+    rasmSupportStaffScrollFramePending = false;
+    const state = window.__supportStaffPagination;
+    if (!state || state.loading || state.finished) return;
+    const nearBottom =
+      (window.innerHeight + window.scrollY) >=
+      (document.documentElement.scrollHeight - 300);
+    if (nearBottom) renderNextSupportStaffBatch();
+  });
+}, { passive: true });
 window.toggleActionsMenu = function(btn) {
 
   // close all other menus first
@@ -89118,23 +89330,23 @@ window.assignStudentToBus = async function (busId) {
 
         const grade = gradeSelect.value;
 
-        studentSelect.innerHTML =
-          `<option value="">Select Learner</option>`;
+        studentSelect.replaceChildren();
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Select Learner";
+        studentSelect.appendChild(placeholder);
 
         const filtered = allStudents.filter(s =>
-          (s.grade || s.class || s.studentGrade || "").trim() === grade
+          String(s.grade || s.class || s.studentGrade || "").trim() === grade
         );
 
         filtered.forEach(s => {
-
-          const name =
-            (s.name || s.studentName || s.fullName || "").trim();
-
+          const name = String(s.name || s.studentName || s.fullName || "").trim();
           if (!name) return;
-
-          studentSelect.innerHTML += `
-            <option value="${name}">${name}</option>
-          `;
+          const option = document.createElement("option");
+          option.value = name;
+          option.textContent = name;
+          studentSelect.appendChild(option);
         });
       });
     },
@@ -119543,42 +119755,45 @@ const REPORT_SECTIONS = [
 ];
 
 // =====================================================
-// LOGIN SESSION BADGE
-// =====================================================
+// LOGIN SESSION BADGE — fixed below Logout in the sidebar footer.
 function updateLoggedInRoleBadge(user) {
+  const footer = document.querySelector(".sidebar-footer");
+  if (!footer) return;
+
   let badge = document.getElementById("rasmLoggedInRoleBadge");
   if (!badge) {
     badge = document.createElement("div");
     badge.id = "rasmLoggedInRoleBadge";
-    badge.style.cssText = `
-      position:fixed; top:14px; right:18px; z-index:99999;
-      display:flex; align-items:center; gap:8px;
-      padding:8px 12px; border-radius:999px;
-      background:rgba(15,23,42,.94); color:#fff;
-      border:1px solid rgba(255,255,255,.18);
-      box-shadow:0 8px 24px rgba(0,0,0,.25);
-      font:700 13px/1.2 Arial,sans-serif;
-      backdrop-filter:blur(8px);
-    `;
-    document.body.appendChild(badge);
+    badge.setAttribute("role", "status");
+    badge.setAttribute("aria-live", "polite");
+    badge.style.cssText = [
+      "display:flex", "align-items:center", "justify-content:center",
+      "gap:7px", "width:100%", "box-sizing:border-box",
+      "margin-top:9px", "padding:9px 10px",
+      "border-radius:9px", "background:#172554",
+      "color:#e2e8f0", "border:1px solid rgba(148,163,184,.24)",
+      "font:600 12px/1.35 system-ui,-apple-system,Segoe UI,sans-serif",
+      "text-align:center", "white-space:normal"
+    ].join(";");
+    const logoutButton = footer.querySelector(".logout-btn");
+    if (logoutButton && logoutButton.parentElement === footer) {
+      logoutButton.insertAdjacentElement("afterend", badge);
+    } else {
+      footer.appendChild(badge);
+    }
   }
 
   const raw = String(user?.role || window.currentUserRole || "").toLowerCase().trim();
   const roleInfo = {
-    admin:["👑","Administrator"],
-    administrator:["👑","Administrator"],
-    teacher:["👨‍🏫","Teacher"],
-    parent:["👨‍👩‍👧","Parent"],
-    accountant:["🧮","Accountant"],
-    librarian:["📚","Librarian"],
-    store_keeper:["📦","Store Keeper"],
-    "store keeper":["📦","Store Keeper"],
-    ict_teacher:["💻","ICT Teacher"],
-    "ict teacher":["💻","ICT Teacher"]
+    admin:"Administrator", administrator:"Administrator",
+    superadmin:"Super Administrator", super_admin:"Super Administrator",
+    teacher:"Teacher", parent:"Parent", student:"Student",
+    accountant:"Accountant", librarian:"Librarian",
+    store_keeper:"Store Keeper", "store keeper":"Store Keeper",
+    ict_teacher:"ICT Teacher", "ict teacher":"ICT Teacher"
   };
-  const [icon,label] = roleInfo[raw] || ["👤", raw ? raw.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase()) : "User"];
-  const name = user?.name || user?.fullName || user?.displayName || "";
-  badge.innerHTML = `${icon} <span>Logged in as <strong>${label}</strong>${name ? ` · ${name}` : ""}</span>`;
+  const label = roleInfo[raw] || (raw ? raw.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase()) : "User");
+  badge.textContent = "Logged in as " + label;
   badge.style.display = "flex";
 }
 
@@ -125689,47 +125904,7 @@ window.loadCustomSubjects = function(){
 };
 
 
-/* ============================================================
-   RASM 360 — SAFE SERVICE WORKER REGISTRATION
-   ------------------------------------------------------------
-   Local file:// builds cannot register service workers.
-   Only register when served from http/https.
-============================================================ */
-(function () {
-    "use strict";
-
-    const protocol = String(window.location?.protocol || "");
-
-    if (
-        protocol !== "http:" &&
-        protocol !== "https:"
-    ) {
-        return;
-    }
-
-    if (!("serviceWorker" in navigator)) {
-        return;
-    }
-
-    window.addEventListener("load", function () {
-
-        navigator.serviceWorker
-            .register("./service-worker.js", { scope: "./" })
-            .then(function (registration) {
-                console.info(
-                    "✅ RASM 360 Service Worker active:",
-                    registration.scope
-                );
-            })
-            .catch(function (error) {
-                console.warn(
-                    "⚠️ RASM 360 PWA registration skipped:",
-                    error?.message || error
-                );
-            });
-
-    }, { once: true });
-})();
+/* Service worker registration is centralised in #rasm-pwa-bootstrap below. */
 document.addEventListener("DOMContentLoaded", function () {
 
     /* =========================================================
@@ -134204,15 +134379,29 @@ window.getGrade1To6ReportLabel = function(level) {
 
         // Some sections in this application are rendered dynamically.
         // Re-run safely when new controls appear.
-        if (window.MutationObserver) {
-            var observer = new MutationObserver(function () {
-                initRasmManagementFormToggles();
+        if (window.MutationObserver && !window.__rasmManagementToggleObserver) {
+            var targetIds = ["bookTitle","teacherName","staffName","deviceName","feeYear","roomNumber","busName","itemName"];
+            var framePending = false;
+            function nodeContainsTarget(node) {
+                if (!node || node.nodeType !== 1) return false;
+                if (targetIds.includes(node.id)) return true;
+                return targetIds.some(function(id) {
+                    return !!(node.querySelector && node.querySelector("#" + id));
+                });
+            }
+            var observer = new MutationObserver(function (records) {
+                var relevant = records.some(function(record) {
+                    return Array.from(record.addedNodes || []).some(nodeContainsTarget);
+                });
+                if (!relevant || framePending) return;
+                framePending = true;
+                requestAnimationFrame(function() {
+                    framePending = false;
+                    initRasmManagementFormToggles();
+                });
             });
-
-            observer.observe(document.body, {
-                childList: true,
-                subtree: true
-            });
+            observer.observe(document.body, { childList: true, subtree: true });
+            window.__rasmManagementToggleObserver = observer;
         }
     }
 
@@ -142079,8 +142268,24 @@ html,body,#app,.main{
   function init(){
     injectSectionButtons();
     
-    const observer=new MutationObserver(()=>injectSectionButtons());
+    if(window.__rasmRecycleSectionObserver) return;
+    const sectionIds=Object.keys(sectionMap);
+    let framePending=false;
+    const observer=new MutationObserver(records=>{
+      const relevant=records.some(record=>Array.from(record.addedNodes||[]).some(node=>{
+        if(!node || node.nodeType!==1) return false;
+        if(sectionIds.includes(node.id)) return true;
+        return sectionIds.some(id=>!!(node.querySelector && node.querySelector("#"+id)));
+      }));
+      if(!relevant || framePending) return;
+      framePending=true;
+      requestAnimationFrame(()=>{
+        framePending=false;
+        injectSectionButtons();
+      });
+    });
     observer.observe(document.body,{childList:true,subtree:true});
+    window.__rasmRecycleSectionObserver=observer;
   }
 
   if(document.readyState==="loading"){
@@ -154916,12 +155121,19 @@ window.loadICT=async function(){if(window.__RASM_LOGIN_COMPLETE!==true){if(windo
 
   // Check CSS display-based role permissions but ignore collapsed submenu
   // visibility, because submenu actions are intentionally listed in this popup.
-  function isAllowed(element, root) {
+  let visibilityCache = new WeakMap();
+  function isDisplayed(element) {
     if (!element) return false;
-    if (window.getComputedStyle(element).display === 'none') return false;
+    if (visibilityCache.has(element)) return visibilityCache.get(element);
+    const visible = window.getComputedStyle(element).display !== 'none';
+    visibilityCache.set(element, visible);
+    return visible;
+  }
+  function isAllowed(element, root) {
+    if (!element || !isDisplayed(element)) return false;
     let node = element.parentElement;
     while (node && node !== root) {
-      if (window.getComputedStyle(node).display === 'none') return false;
+      if (!isDisplayed(node)) return false;
       node = node.parentElement;
     }
     return true;
@@ -154967,6 +155179,9 @@ window.loadICT=async function(){if(window.__RASM_LOGIN_COMPLETE!==true){if(windo
   }
 
   function renderMenuHtml() {
+    // Rebuild visibility decisions on every open; cache repeated ancestor checks only
+    // within this render so role/subscription changes are reflected immediately.
+    visibilityCache = new WeakMap();
     const main = document.getElementById('mainMenu');
     const users = document.getElementById('usersSubmenu');
     const exams = document.getElementById('examsSubmenu');
@@ -155471,6 +155686,62 @@ const rasmSmDb = getDatabase(getApp());
   // Re-apply package visibility after the app's initial session setup.
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>window.applyRolePermissions&&window.applyRolePermissions());
   else if(window.applyRolePermissions) window.applyRolePermissions();
+})();
+</script>
+
+
+<!-- RASM 360 PWA install prompt: placed at the end of the outer document. -->
+<div id="rasm360InstallPrompt" role="region" aria-label="Install RASM 360">
+  <div class="rasm-install-copy"><strong>Install RASM 360</strong><span>Open your school management system like an app.</span></div>
+  <button id="rasm360InstallNow" type="button">Install</button>
+  <button id="rasm360InstallDismiss" type="button" aria-label="Dismiss install prompt">×</button>
+</div>
+<div id="rasm360InstallHelp" role="dialog" aria-modal="true" aria-labelledby="rasm360InstallHelpTitle">
+  <div class="rasm-install-help-card">
+    <h3 id="rasm360InstallHelpTitle">Add RASM 360 to your Home Screen</h3>
+    <p><b>iPhone or iPad:</b> Open this website in Safari, tap the Share button, choose <b>Add to Home Screen</b>, then tap <b>Add</b>.</p>
+    <p><b>Other browsers:</b> Open the browser menu and look for <b>Install app</b> or <b>Add to Home Screen</b>.</p>
+    <button type="button" id="rasm360InstallHelpClose">Got it</button>
+  </div>
+</div>
+<script id="rasm360-install-experience">
+(function(){
+  'use strict';
+  if(window.__RASM360_INSTALL_EXPERIENCE__) return;
+  window.__RASM360_INSTALL_EXPERIENCE__=true;
+  var deferredPrompt=null, promptBox, installBtn, dismissBtn, helpBox;
+  var dismissedKey='rasm360_install_prompt_dismissed_v2';
+  function standalone(){return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;}
+  function dismissed(){try{return localStorage.getItem(dismissedKey)==='1';}catch(_){return false;}}
+  function show(){if(!promptBox||standalone()||dismissed())return;promptBox.classList.add('rasm-visible');}
+  function hide(){if(promptBox)promptBox.classList.remove('rasm-visible');}
+  function showHelp(){if(helpBox)helpBox.classList.add('rasm-visible');}
+  function closeHelp(){if(helpBox)helpBox.classList.remove('rasm-visible');}
+  function init(){
+    promptBox=document.getElementById('rasm360InstallPrompt');
+    installBtn=document.getElementById('rasm360InstallNow');
+    dismissBtn=document.getElementById('rasm360InstallDismiss');
+    helpBox=document.getElementById('rasm360InstallHelp');
+    if(!promptBox||!installBtn)return;
+    installBtn.addEventListener('click',async function(){
+      if(!deferredPrompt){showHelp();return;}
+      deferredPrompt.prompt();
+      try{await deferredPrompt.userChoice;}catch(_){}
+      deferredPrompt=null;hide();
+    });
+    if(dismissBtn)dismissBtn.addEventListener('click',function(){hide();try{localStorage.setItem(dismissedKey,'1');}catch(_){}});
+    var close=document.getElementById('rasm360InstallHelpClose');
+    if(close)close.addEventListener('click',closeHelp);
+    if(helpBox)helpBox.addEventListener('click',function(e){if(e.target===helpBox)closeHelp();});
+    if(standalone())return;
+    var ua=navigator.userAgent||'';
+    var isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    var isSafari=/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+    if(isIOS&&isSafari){setTimeout(show,1800);return;}
+    window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredPrompt=e;show();});
+    window.addEventListener('appinstalled',function(){deferredPrompt=null;hide();});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
 
