@@ -20,7 +20,6 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
   <meta name="apple-mobile-web-app-title" content="RASM 360">
-  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
 
   <!-- ================= ICONS ================= -->
@@ -8329,8 +8328,11 @@ background: radial-gradient(circle at center, #ffffff 0%, #f3f4f6 60%, #e5e7eb 1
       👁️ Marks Recording Status
     </button>
 
-    <!-- ICT MANAGEMENT -->
-    <button id="menuICTManagement" type="button" onclick="show('ict')">💻 ICT Management</button>
+    <!-- Canonical whole-school exam analysis launcher (single entry point). -->
+    <button id="menuExamAnalysis" type="button" onclick="window.openRasmDynamicExamAnalysis && window.openRasmDynamicExamAnalysis()">
+      🧠 School Exam Analysis
+    </button>
+
     <button onclick="printSelectedReport()" class="dark-btn">
           🖨️ Print Selected
         </button>
@@ -15731,7 +15733,7 @@ margin-bottom:15px;
       <h3 style="margin:0 0 8px;color:#0f172a;">👨‍👩‍👧 Bulk Parent Account Creation</h3>
       <p style="margin:0 0 16px;color:#475569;line-height:1.5;">Select a grade to load its learners, then create parent login accounts for that grade in one operation.</p>
       <label for="bulkParentGrade" style="display:block;font-weight:700;margin-bottom:7px;">Select Grade / Class</label>
-      <select id="bulkParentGrade" onchange="loadBulkParentLearners()" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:12px;background:#fff;color:#0f172a;">
+      <select id="bulkParentGrade" onchange="loadBulkParentLearnersForSelectedGrade()" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:12px;background:#fff;color:#0f172a;">
         <option value="">Loading grades…</option>
       </select>
       <div id="bulkParentLearnerCount" style="font-weight:700;color:#334155;margin:4px 0 12px;">Choose a grade to view learners.</div>
@@ -17826,6 +17828,12 @@ window.uploadBytes = uploadBytes;
 window.getDownloadURL = getDownloadURL;
 const auth = getAuth(app);
 const db = getDatabase(app);
+// Read-only handles for later classic-script modules. The raw SDK read is
+// used only after Firebase Auth confirms a signed-in user.
+window.rasmAuth = auth;
+window.rasmSdkGet = firebaseSdkGet;
+window.db = db;
+window.ref = ref;
 
 /* ============================================================
    LOGIN-FIRST FIREBASE READ GATE
@@ -23122,6 +23130,12 @@ async function(subscriptionType) {
 
             </div>
 
+            <div style="max-width:1080px;margin:24px auto 0;padding:0 12px 22px;text-align:center;">
+                <button type="button" onclick="Swal.close()" aria-label="Close account activation window" style="min-width:190px;padding:13px 28px;border:1px solid #cbd5e1;border-radius:12px;background:#ffffff;color:#334155;font-size:14px;font-weight:900;cursor:pointer;box-shadow:0 3px 10px rgba(15,23,42,.08);">
+                    ✕ Close
+                </button>
+            </div>
+
         `,
 
 
@@ -28386,65 +28400,32 @@ async function updateSubscriptionUI(
   }
 
 
-  const school =
-    await fetchSubscriptionData(
-      forceRefresh
-    );
-
-
-  /*
-   * Fetch the actual learner count.
-   */
-
-  const learnerCount =
-    await getLiveRasmLearnerCount(
-
-      schoolId,
-
-      forceRefresh
-
-    );
-
-
-  if (school) {
-
-    updateRasmLearnerLimitStatus(
-
-      school,
-
-      learnerCount
-
-    );
-
+  // Render verified cached data immediately; never make the sidebar wait
+  // for a full Firebase round-trip when the user opens the application.
+  const cachedSchool = cache.data;
+  const cachedLearners = Number(cache.learnerCount);
+  if (cachedSchool) {
+    renderSubscriptionPlan(cachedSchool, planEl);
+    renderSubscriptionCountdown(cachedSchool, countdownEl);
   }
 
+  // Fetch school subscription and learner count concurrently. The previous
+  // implementation awaited them sequentially and forced a full learner-tree
+  // download on every initial login, delaying this small status panel.
+  const [school, learnerCount] = await Promise.all([
+    fetchSubscriptionData(forceRefresh),
+    getLiveRasmLearnerCount(schoolId, forceRefresh && !Number.isFinite(cachedLearners))
+  ]);
 
-  /*
-   * Render plan information.
-   */
+  // Ignore a late response if the user has switched school accounts.
+  if (getCurrentSchoolId() !== schoolId) return;
 
-  renderSubscriptionPlan(
+  if (school) {
+    updateRasmLearnerLimitStatus(school, learnerCount);
+  }
 
-    school,
-
-    planEl
-
-  );
-
-
-  /*
-   * Render countdown.
-
-   * This does NOT require Firebase.
-   */
-
-  renderSubscriptionCountdown(
-
-    school,
-
-    countdownEl
-
-  );
+  renderSubscriptionPlan(school, planEl);
+  renderSubscriptionCountdown(school, countdownEl);
 
 }
 
@@ -28476,7 +28457,7 @@ function startSubscriptionUI() {
    */
 
   updateSubscriptionUI(
-    true
+    false
   );
 
 
@@ -43031,6 +43012,9 @@ window.sendDefaulterSMS = async function () {
                 "show"
             );
 
+            if (modal.contains(document.activeElement)) {
+                try { document.activeElement.blur(); } catch (_) {}
+            }
             modal.setAttribute(
                 "aria-hidden",
                 "true"
@@ -45031,6 +45015,9 @@ window.closeFeeHistory = function () {
         "none";
 
 
+    if (modal.contains(document.activeElement)) {
+        try { document.activeElement.blur(); } catch (_) {}
+    }
     modal.setAttribute(
         "aria-hidden",
         "true"
@@ -71900,6 +71887,8 @@ window.promptAndGeneratePerformanceStreams = async function () {
 #rasm360HostelRoot .h2subhead{margin:22px 0 10px;font-size:16px;font-weight:850;color:#0f172a;}
 #rasm360HostelRoot .h2card{min-width:0;}
 </style>
+
+
 
 </body>
 </html>`;
@@ -119333,7 +119322,7 @@ window.loadAll = async function () {
   // page's login/subscription checks. Never bootstrap school modules early.
   if (window.__RASM_LOGIN_COMPLETE !== true) return false;
   if (window.__rasmLoadAllPromise) return window.__rasmLoadAllPromise;
-  const sid = String(window.schoolId || sessionStorage.getItem("schoolId") || localStorage.getItem("schoolId") || "").trim();
+  const sid = String(window.schoolId || sessionStorage.getItem("schoolId") || localStorage.getItem("schoolId") || localStorage.getItem("currentSchoolId") || "").trim();
   if (!sid) { console.warn("⏳ RASM 360 bootstrap waiting for verified school context."); return false; }
   window.schoolId = sid;
   const run = (async function () {
@@ -120295,6 +120284,15 @@ if(toggle){
       window.loadUsersTable();
     }
 
+    // Load the school-scoped grade list when the admin opens Users.
+    // Changing the dropdown then filters this loaded roster locally.
+    if (
+      section === "usersSection" &&
+      typeof window.loadBulkParentLearners === "function"
+    ) {
+      window.loadBulkParentLearners();
+    }
+
     if (typeof runSectionLogic === "function") {
       runSectionLogic(section);
     }
@@ -120312,6 +120310,74 @@ window.addEventListener("load", () => {
   loadCurrentUser();
 });
 // =====================================================
+// RASM 360 — BOUNDED SCHOOL LEARNER READER
+// Avoids leaving UI controls stuck when fastGet is still waiting
+// for the login-complete gate. Direct Firebase reads are used only
+// when Firebase Auth already has an authenticated user.
+// =====================================================
+window.rasmReadSchoolLearnerRows = async function (timeoutMs = 20000) {
+  const schoolId = String(window.schoolId || sessionStorage.getItem("schoolId") ||
+    localStorage.getItem("schoolId") || localStorage.getItem("currentSchoolId") || "").trim();
+  if (!schoolId) throw new Error("School context is missing. Please sign in again.");
+
+  const makeRows = snapshot => {
+    const rows = [];
+    if (snapshot && typeof snapshot.forEach === "function") {
+      snapshot.forEach(child => rows.push({ id:String(child.key || ""), data:child.val() || {} }));
+    }
+    return rows;
+  };
+  const fromCache = () => (Array.isArray(window.allStudents) ? window.allStudents : [])
+    .filter(Boolean).map((student, index) => ({
+      id:String(student.id || student.studentId || student.learnerId || student.key || index),
+      data:student
+    }));
+
+  // The main roster is the authoritative in-memory copy once it has completed
+  // loading for this exact school. Reuse it (including a legitimate empty list).
+  if (window.__RASM_STUDENTS_READY === true &&
+      String(window.__RASM_STUDENTS_LOADED_SCHOOL_ID || "") === schoolId) {
+    return fromCache();
+  }
+
+  const readPromise = (async () => {
+    // If the app's existing roster subscription is still initializing, wait for
+    // that first load instead of racing it with a second full-tree Firebase read.
+    if (String(window.__RASM_STUDENTS_LISTENER_SCHOOL || "") === schoolId &&
+        window.__RASM_STUDENTS_READY !== true && window.__RASM_STUDENTS_LOAD_PROMISE &&
+        typeof window.__RASM_STUDENTS_LOAD_PROMISE.then === "function") {
+      await window.__RASM_STUDENTS_LOAD_PROMISE;
+      if (String(window.schoolId || localStorage.getItem("schoolId") || sessionStorage.getItem("schoolId") || "").trim() !== schoolId) {
+        throw new Error("The active school changed while learner records were loading. Reopen the section and try again.");
+      }
+      if (window.__RASM_STUDENTS_READY === true &&
+          String(window.__RASM_STUDENTS_LOADED_SCHOOL_ID || "") === schoolId) return fromCache();
+    }
+
+    const studentRef = window.ref(window.db, `schools/${schoolId}/students`);
+    let snapshot;
+    if (window.__RASM_LOGIN_COMPLETE === true && typeof window.fastGet === "function") {
+      snapshot = await window.fastGet(studentRef);
+    } else if (window.rasmAuth?.currentUser && typeof window.rasmSdkGet === "function") {
+      snapshot = await window.rasmSdkGet(studentRef);
+    } else {
+      throw new Error("Your school data is not ready yet. Please sign out, sign in again, then retry.");
+    }
+    if (String(window.schoolId || localStorage.getItem("schoolId") || sessionStorage.getItem("schoolId") || "").trim() !== schoolId) {
+      throw new Error("The active school changed while learner records were loading. Reopen the section and try again.");
+    }
+    return makeRows(snapshot);
+  })();
+
+  let timer;
+  try {
+    return await Promise.race([readPromise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Learner records did not load within ${Math.round(timeoutMs/1000)} seconds. Check your connection and Firebase access, then retry.`)), timeoutMs);
+    })]);
+  } finally { clearTimeout(timer); }
+};
+
+// =====================================================
 // BULK PARENT ACCOUNTS BY GRADE
 // Uses the selected school's existing learner records.
 // Every parent account is explicitly linked to its learner
@@ -120319,50 +120385,107 @@ window.addEventListener("load", () => {
 // =====================================================
 window.__bulkParentLearners = [];
 window.__lastBulkParentCredentials = [];
+window.__bulkParentGradeLoadToken = 0;
+window.__bulkParentCreateInFlight = false;
+window.__bulkParentSelectionToken = 0;
 
 window.loadBulkParentLearners = async function () {
+  const loadToken = ++window.__bulkParentGradeLoadToken;
   const gradeSelect = document.getElementById("bulkParentGrade");
   const countEl = document.getElementById("bulkParentLearnerCount");
   const previewEl = document.getElementById("bulkParentLearnerPreview");
   const createBtn = document.getElementById("bulkCreateParentAccountsBtn");
-  if (!gradeSelect || !countEl || !previewEl) return;
+  if (!gradeSelect || !countEl || !previewEl) {
+    console.warn("Bulk parent grade controls are not mounted yet.");
+    return;
+  }
 
-  const esc = value => String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#39;");
-  const gradeOf = student => String(student.grade ?? student.class ?? student.currentGrade ?? student.gradeLevel ?? student.stream ?? "").trim();
-  const nameOf = student => String(student.name ?? student.fullName ?? student.studentName ?? student.learnerName ?? "").replace(/\s+/g," ").trim();
+  const esc = value => String(value ?? "")
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;")
+    .replace(/'/g,"&#39;");
+
+  const firstValue = (...values) => {
+    for (const value of values) {
+      if (value === null || value === undefined) continue;
+      if (typeof value === "object") {
+        const nested = value.name ?? value.label ?? value.title ?? value.value;
+        if (nested !== null && nested !== undefined && String(nested).trim()) return String(nested).trim();
+        continue;
+      }
+      if (String(value).trim()) return String(value).trim();
+    }
+    return "";
+  };
+
+  gradeSelect.disabled = true;
+  gradeSelect.innerHTML = '<option value="">Loading grades…</option>';
+  countEl.textContent = "Connecting to the school learner register…";
+  previewEl.textContent = "Please wait while learner records are loaded.";
+  if (createBtn) createBtn.disabled = true;
 
   try {
-    const sid = window.schoolId || sessionStorage.getItem("schoolId") || localStorage.getItem("schoolId");
-    if (!sid) throw new Error("School context missing. Please login again.");
-    const snap = await fastGet(ref(db, `schools/${sid}/students`));
+    const records = await window.rasmReadSchoolLearnerRows(15000);
+    if (loadToken !== window.__bulkParentGradeLoadToken) return;
     const rows = [];
-    if (snap?.exists()) {
-      snap.forEach(child => {
-        const raw = child.val() || {};
-        if (!raw || typeof raw !== "object" || raw.deleted === true || raw.active === false) return;
-        const name = nameOf(raw);
-        const grade = gradeOf(raw);
-        if (!name || !grade) return;
-        rows.push({
-          firebaseId: String(child.key),
-          studentId: String(raw.id || raw.studentId || raw.learnerId || child.key),
-          learnerName: name, grade, raw
-        });
+
+    records.forEach(record => {
+      const raw = record.data || {};
+      if (!raw || typeof raw !== "object" ||
+          raw.deleted === true || raw.isDeleted === true ||
+          raw.archived === true || raw.active === false ||
+          String(raw.active).toLowerCase() === "false") return;
+
+      const name = firstValue(
+        raw.name, raw.fullName, raw.full_name, raw.studentName,
+        raw.student_name, raw.learnerName, raw.learner_name,
+        raw.childName, raw.child_name,
+        [raw.firstName, raw.middleName, raw.lastName].filter(Boolean).join(" ")
+      );
+      const grade = firstValue(
+        raw.grade, raw.gradeName, raw.grade_name, raw.gradeLevel,
+        raw.grade_level, raw.currentGrade, raw.current_grade,
+        raw.class, raw.className, raw.class_name, raw.stream,
+        raw.streamName, raw.form, raw.level,
+        raw.admission?.grade, raw.academic?.grade, raw.enrollment?.grade
+      );
+      if (!name || !grade) return;
+
+      rows.push({
+        firebaseId: record.id,
+        studentId: String(raw.id || raw.studentId || raw.learnerId || raw.admissionNo || record.id),
+        learnerName: name.replace(/\s+/g, " ").trim(),
+        grade,
+        raw
       });
-    }
-    rows.sort((a,b) => a.grade.localeCompare(b.grade, undefined, {numeric:true}) || a.learnerName.localeCompare(b.learnerName));
+    });
+
+    rows.sort((a,b) =>
+      a.grade.localeCompare(b.grade, undefined, {numeric:true, sensitivity:"base"}) ||
+      a.learnerName.localeCompare(b.learnerName, undefined, {sensitivity:"base"})
+    );
+
     window.__bulkParentAllLearners = rows;
+    window.__bulkParentLearners = [];
     const grades = [...new Set(rows.map(x => x.grade))];
     const previous = gradeSelect.value;
-    gradeSelect.innerHTML = '<option value="">— Select a grade —</option>' + grades.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
-    if (grades.includes(previous)) gradeSelect.value = previous;
-    window.__bulkParentLearners = [];
+
+    gradeSelect.innerHTML = '<option value="">— Select a grade —</option>' +
+      grades.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
+    gradeSelect.disabled = false;
+
     if (!grades.length) {
-      countEl.textContent = "No active learners with a grade/class were found.";
-      previewEl.textContent = "Check that learner records have a name and grade/class.";
+      countEl.textContent = `No eligible learners were found (${records.length} records checked).`;
+      previewEl.textContent = "Learner records were reached, but no records had both a learner name and a grade/class. Check the learner register's grade and name fields.";
       if (createBtn) createBtn.disabled = true;
+      console.warn("Bulk parent loader: no named learners with a grade found.", {
+        recordsChecked: records.length,
+        sampleRecord: records[0]?.data || null
+      });
       return;
     }
+
+    if (grades.includes(previous)) gradeSelect.value = previous;
     if (gradeSelect.value) {
       await window.loadBulkParentLearnersForSelectedGrade();
     } else {
@@ -120371,14 +120494,18 @@ window.loadBulkParentLearners = async function () {
       if (createBtn) createBtn.disabled = true;
     }
   } catch (error) {
+    if (loadToken !== window.__bulkParentGradeLoadToken) return;
     console.error("BULK_PARENT_GRADE_LOAD_FAILED:", error);
-    countEl.textContent = "Could not load grades.";
-    previewEl.textContent = error.message || "Please try again.";
+    gradeSelect.disabled = false;
+    gradeSelect.innerHTML = '<option value="">Could not load grades — retry</option>';
+    countEl.textContent = "Grade loading failed.";
+    previewEl.textContent = error?.message || "Please check the school connection and try again.";
     if (createBtn) createBtn.disabled = true;
   }
 };
 
 window.loadBulkParentLearnersForSelectedGrade = async function () {
+  const selectionToken = ++window.__bulkParentSelectionToken;
   const grade = String(document.getElementById("bulkParentGrade")?.value || "").trim();
   const countEl = document.getElementById("bulkParentLearnerCount");
   const previewEl = document.getElementById("bulkParentLearnerPreview");
@@ -120386,42 +120513,42 @@ window.loadBulkParentLearnersForSelectedGrade = async function () {
   const esc = value => String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#39;");
   const all = Array.isArray(window.__bulkParentAllLearners) ? window.__bulkParentAllLearners : [];
   const learners = grade ? all.filter(x => x.grade === grade) : [];
+  if (selectionToken !== window.__bulkParentSelectionToken) return;
   window.__bulkParentLearners = learners;
   if (countEl) countEl.textContent = grade ? `${learners.length} learner(s) in ${grade}.` : "Choose a grade to view learners.";
   if (previewEl) previewEl.innerHTML = learners.length ? learners.map((x,i) => `<div style="padding:5px 2px;border-bottom:1px solid #e2e8f0;"><strong>${i+1}.</strong> ${esc(x.learnerName)}</div>`).join("") : "Select a grade to preview its learner names.";
   if (createBtn) createBtn.disabled = !learners.length;
 };
 
-// Keep the inline select onchange simple while reusing the cached learner list.
-window.loadBulkParentLearners = (function(original) {
-  return async function() {
-    const select = document.getElementById("bulkParentGrade");
-    if (select && Array.isArray(window.__bulkParentAllLearners)) {
-      await window.loadBulkParentLearnersForSelectedGrade();
-      return;
-    }
-    return original();
-  };
-})(window.loadBulkParentLearners);
 
 window.createBulkParentAccounts = async function () {
+  if (window.__bulkParentCreateInFlight) return;
+  window.__bulkParentCreateInFlight = true;
   const learners = Array.isArray(window.__bulkParentLearners) ? [...window.__bulkParentLearners] : [];
   const grade = String(document.getElementById("bulkParentGrade")?.value || "").trim();
   const button = document.getElementById("bulkCreateParentAccountsBtn");
   if (String(window.currentUserRole || "").toLowerCase() !== "admin") {
+    window.__bulkParentCreateInFlight = false;
     return Swal.fire({icon:"error",title:"Admin Only",text:"Only a school administrator can create parent accounts."});
   }
   if (!grade || !learners.length) {
+    window.__bulkParentCreateInFlight = false;
     return Swal.fire({icon:"warning",title:"Select a Grade",text:"Choose a grade with learners first."});
   }
-  const confirm = await Swal.fire({
-    icon:"question", title:"Create Parent Accounts?",
-    html:`Create parent login accounts for <strong>${learners.length}</strong> learner(s) in <strong>${String(grade).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</strong>? Each account will be linked to its learner.`,
-    showCancelButton:true, confirmButtonText:"Create Accounts", cancelButtonText:"Cancel"
-  });
-  if (!confirm.isConfirmed) return;
-  const sid = window.schoolId || sessionStorage.getItem("schoolId") || localStorage.getItem("schoolId");
-  if (!sid) return Swal.fire({icon:"error",title:"School Missing",text:"Please log in again and retry."});
+  let confirm;
+  try {
+    confirm = await Swal.fire({
+      icon:"question", title:"Create Parent Accounts?",
+      html:`Create parent login accounts for <strong>${learners.length}</strong> learner(s) in <strong>${String(grade).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</strong>? Each account will be linked to its learner.`,
+      showCancelButton:true, confirmButtonText:"Create Accounts", cancelButtonText:"Cancel"
+    });
+  } catch (confirmError) {
+    window.__bulkParentCreateInFlight = false;
+    throw confirmError;
+  }
+  if (!confirm.isConfirmed) { window.__bulkParentCreateInFlight = false; return; }
+  const sid = String(window.schoolId || sessionStorage.getItem("schoolId") || localStorage.getItem("schoolId") || "").trim();
+  if (!sid) { window.__bulkParentCreateInFlight = false; return Swal.fire({icon:"error",title:"School Missing",text:"Please log in again and retry."}); }
 
   const credentials = [];
   const slug = value => String(value || "learner").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,".").replace(/^\.+|\.+$/g,"") || "learner";
@@ -120434,11 +120561,18 @@ window.createBulkParentAccounts = async function () {
     const local = slug(learner.learnerName).replace(/\./g, "") || "learner";
     const sameName = allLearners.filter(x => slug(x.learnerName).replace(/\./g, "") === local);
     const uniqueLocal = sameName.length > 1
-      ? `${local}${safeId(learner.studentId || learner.firebaseId).slice(-4)}`
+      ? `${local}${safeId(learner.firebaseId || learner.studentId).slice(-10)}`
       : local;
     return `${uniqueLocal}@rasm360parent.com`;
   };
   const esc = value => String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#39;");
+  const makeTemporaryPassword = () => {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+    if (!window.crypto?.getRandomValues) throw new Error("Secure password generation is unavailable in this browser. Open RASM 360 over HTTPS and retry.");
+    const bytes = new Uint32Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, n => alphabet[n % alphabet.length]).join("");
+  };
 
   if (button) { button.disabled = true; button.dataset.oldText = button.textContent; button.textContent = "Creating accounts… Please wait"; }
   Swal.fire({title:"Creating Parent Accounts",html:`<div id="bulkParentProgressText">Preparing ${learners.length} account(s)…</div><div style="height:8px;background:#e2e8f0;border-radius:9px;margin-top:12px;overflow:hidden"><div id="bulkParentProgressBar" style="height:100%;width:0%;background:#2563eb;transition:width .2s"></div></div>`,allowOutsideClick:false,allowEscapeKey:false,showConfirmButton:false,didOpen:()=>Swal.showLoading()});
@@ -120447,11 +120581,14 @@ window.createBulkParentAccounts = async function () {
     for (let i=0; i<learners.length; i++) {
       const learner = learners[i];
       const email = emailFor(learner);
-      // Requested temporary password: the learner's name. For names shorter
-      // than Firebase's six-character minimum, append 123 to satisfy Auth.
-      const password = learner.learnerName.length >= 6 ? learner.learnerName : `${learner.learnerName}123`;
+      // Use a cryptographically random temporary password; learner names are
+      // predictable and must never be used as account credentials.
+      const password = makeTemporaryPassword();
       const entry = {learnerName:learner.learnerName, grade:learner.grade, email, password, status:"Pending", studentId:learner.studentId};
       try {
+        if (String(window.schoolId || sessionStorage.getItem("schoolId") || localStorage.getItem("schoolId") || "").trim() !== sid) {
+          throw new Error("The active school changed during account creation. Remaining accounts were stopped for safety.");
+        }
         const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
         const uid = cred.user.uid;
         const parentUser = {
@@ -120460,14 +120597,23 @@ window.createBulkParentAccounts = async function () {
           active:true, deleted:false, createdAt:Date.now(), lastLogin:0,
           studentId:learner.studentId, learnerId:learner.studentId, learnerName:learner.learnerName, grade:learner.grade,
           children:[{id:learner.studentId,studentId:learner.studentId,learnerId:learner.studentId,name:learner.learnerName,grade:learner.grade}],
-          bulkCreated:true, credentialMethod:"learner-name-temporary-password"
+          bulkCreated:true, credentialMethod:"random-temporary-password"
         };
-        await set(ref(db, `users/${uid}`), parentUser);
-        entry.status = "Created"; entry.uid = uid; created++;
+        try {
+          await set(ref(db, `users/${uid}`), parentUser);
+          entry.status = "Created"; entry.uid = uid; created++;
+        } catch (profileError) {
+          // Auth and Realtime Database are separate services; keep the UID so
+          // an administrator can reconcile this partially-created account.
+          entry.uid = uid;
+          entry.status = `Auth created; profile write failed — recovery required (${profileError?.code || "database-error"})`;
+          failed++;
+          console.error("BULK_PARENT_PROFILE_WRITE_FAILED:", {uid,email,schoolId:sid,error:profileError});
+        }
       } catch (err) {
         const code = String(err?.code || "");
-        if (code.includes("email-already-in-use")) { entry.status = "Skipped — email already exists"; skipped++; }
-        else { entry.status = `Failed — ${err?.message || "Unknown error"}`; failed++; }
+        if (code.includes("email-already-in-use")) { entry.status = "Skipped — email already exists; verify existing account"; skipped++; }
+        else { entry.status = `Failed — ${code || "account-error"}`; failed++; }
         console.warn("BULK_PARENT_ACCOUNT_RESULT:", learner.learnerName, err);
       }
       credentials.push(entry);
@@ -120492,6 +120638,7 @@ window.createBulkParentAccounts = async function () {
     Swal.close();
     Swal.fire({icon:"error",title:"Bulk Creation Interrupted",text:error?.message || "An unexpected error occurred. Review the results and retry."});
   } finally {
+    window.__bulkParentCreateInFlight = false;
     if (button) { button.disabled = false; button.textContent = button.dataset.oldText || "🚀 Create Parent Accounts for Selected Grade"; }
   }
 };
@@ -120506,7 +120653,7 @@ window.downloadBulkParentCredentials = function () {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = `RASM360_Parent_Accounts_${new Date().toISOString().slice(0,10)}.csv`;
-  document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+  document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
 };
 
 window.createUserAccount = async function () {
@@ -120595,12 +120742,23 @@ window.createUserAccount = async function () {
 
     const uid = cred.user.uid;
 
-    const schoolId =
-      window.schoolId ||
-      localStorage.getItem("schoolId");
+    const schoolId = String(
+      window.schoolId || window.currentSchoolId ||
+      window.currentUser?.schoolId || window.currentSchool?.id ||
+      localStorage.getItem("schoolId") || sessionStorage.getItem("schoolId") || ""
+    ).trim();
 
-    const schoolName =
-      localStorage.getItem("schoolName");
+    if (!schoolId) {
+      try { await deleteUser(cred.user); } catch (cleanupError) { console.warn("Secondary auth cleanup skipped:", cleanupError); }
+      throw new Error("Your school session could not be identified. Please sign out and sign in again before creating users.");
+    }
+    window.schoolId = schoolId;
+    try { localStorage.setItem("schoolId", schoolId); } catch (_) {}
+
+    const schoolName = String(
+      localStorage.getItem("schoolName") || window.currentSchoolName ||
+      window.currentSchool?.name || window.currentUser?.schoolName || ""
+    );
 
     const newUser = {
       uid,
@@ -120649,6 +120807,11 @@ window.createUserAccount = async function () {
 
     if (window.renderUserRow) {
       window.renderUserRow(newUser);
+    }
+    // Re-read the authoritative school-scoped list so the new profile appears
+    // in exactly the same way after refresh as it does immediately after creation.
+    if (typeof window.loadUsersTable === "function") {
+      try { window.loadUsersTable(); } catch (refreshError) { console.warn("Users list refresh deferred:", refreshError); }
     }
 
   } catch (error) {
@@ -125458,24 +125621,31 @@ window.__rasmRequireUserAdmin = function() {
 window.loadUsersTable = function() {
   const tbody = document.getElementById("usersTableBody");
   if (!tbody) return;
-  const schoolId = String(window.schoolId || localStorage.getItem("schoolId") || sessionStorage.getItem("schoolId") || "").trim();
+  const schoolId = String(
+    window.schoolId || window.currentSchoolId ||
+    window.currentUser?.schoolId || window.currentSchool?.id ||
+    localStorage.getItem("schoolId") || sessionStorage.getItem("schoolId") || ""
+  ).trim();
   if (!schoolId) {
-    tbody.innerHTML = '<tr><td colspan="10" style="padding:18px;text-align:center">Please log in again to load users.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" style="padding:18px;text-align:center">School account could not be identified. Please sign out and sign in again.</td></tr>';
+    console.error("RASM_USERS_LOAD_NO_SCHOOL_ID", {currentUser:window.currentUser, schoolId:window.schoolId, currentSchoolId:window.currentSchoolId});
     return;
   }
+  // Keep the resolved school context consistent for both account creation and listing.
+  window.schoolId = schoolId;
+  try { localStorage.setItem("schoolId", schoolId); } catch (_) {}
   if (typeof window.fastOnValue !== "function") {
     tbody.innerHTML = '<tr><td colspan="10" style="padding:18px;text-align:center">User service is not ready. Please refresh.</td></tr>';
     return;
   }
   if (typeof window._usersListener === "function") { try { window._usersListener(); } catch (_) {} }
-  // Query only this school's profiles instead of downloading every school's users.
-  // Firebase rules should index users.schoolId (merge with the existing rules).
+  // School-scoped query: never load another school's user profiles.
   const schoolUsersQuery = query(ref(db, "users"), orderByChild("schoolId"), equalTo(schoolId));
   window._usersListener = window.fastOnValue(schoolUsersQuery, snapshot => {
     const rows=[];
     if (snapshot?.exists()) snapshot.forEach(child => {
       const user=child.val() || {};
-      if (String(user.schoolId || "") !== schoolId) return;
+      if (String(user.schoolId || "").trim() !== schoolId) return;
       rows.push({...user, uid:String(user.uid || child.key)});
     });
     window._allUsersCache=rows;
@@ -125484,6 +125654,24 @@ window.loadUsersTable = function() {
       rows.some(u => String(u.uid)===String(uid) && String(u.role||"").toLowerCase()==="parent" && u.deleted!==true)));
     window.populateUserParentGradeFilter();
     window.renderUsersTable(rows,document.getElementById("userSearch")?.value || "");
+    console.info("RASM_USERS_LOADED", {schoolId, count:rows.length});
+  }, error => {
+    console.error("RASM_USERS_LOAD_FAILED", {
+      schoolId,
+      code: error?.code || "",
+      message: error?.message || String(error),
+      hint: "The /users parent node must allow only schoolId-filtered admin queries; see the RASM 360 Users Rules patch."
+    });
+    const denied = /permission_denied|permission denied/i.test(
+      String(error?.code || "") + " " + String(error?.message || "")
+    );
+    const detail = denied
+      ? "Firebase rules are denying the school-filtered users query. Do not grant public or unrestricted read access to /users. Apply the school-scoped /users query rule and .indexOn: [\"schoolId\"] from the accompanying rules patch."
+      : (error?.message || "Database connection error");
+    if (tbody.isConnected) tbody.innerHTML = `<tr><td colspan="10" style="padding:18px;text-align:center;color:#b91c1c">
+      <strong>Could not load users</strong><br>
+      ${window.__rasmUserEsc(detail)}
+    </td></tr>`;
   });
 };
 
@@ -129028,6 +129216,12 @@ ${reportClone.innerHTML}
 };
 // Close the Exams Management picker fully before navigating to analysis.
 window.handleExamAnalysisMenuClick = function () {
+    // Release keyboard focus from the Exams picker button before SweetAlert
+    // hides its dialog; otherwise Chrome reports an aria-hidden focus warning.
+    try {
+        const active = document.activeElement;
+        if (active && active !== document.body && typeof active.blur === "function") active.blur();
+    } catch (_) {}
     try {
         if (window.Swal && typeof window.Swal.close === "function") {
             window.Swal.close();
@@ -135855,442 +136049,20 @@ function getCBCGradeResult(score, grade) {
   }
 
   /* =========================================================
-     2. EXAM ANALYSIS — TARGET TERM + PREVIOUS TWO TERMS
+     2. INITIALIZE NAVIGATION ONLY
+     Whole-School Exam Analysis is owned by the single canonical
+     separate-report module loaded later in this document.
      ========================================================= */
-  const META_KEYS = new Set([
-    "schoolId","name","grade","updatedAt","createdAt","timestamp",
-    "average","total","points","rank","examPeriod","studentId","teacherId","id","uid"
-  ]);
-
-  function esc(v){
-    return String(v ?? "").replace(/[&<>"']/g,function(ch){
-      return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[ch];
-    });
-  }
-  function num(v){
-    if(v && typeof v === "object"){
-      for(const k of ["mark","score","marks","value"]){
-        const n=Number(v[k]); if(Number.isFinite(n)) return n;
-      }
-      return null;
-    }
-    const n=Number(v);
-    return Number.isFinite(n) ? n : null;
-  }
-  function gradeNo(v){
-    const m=String(v||"").match(/\d{1,2}/); return m ? Number(m[0]) : null;
-  }
-  function isG16(g){ const n=gradeNo(g); return n>=1 && n<=6; }
-  function isG13(g){ const n=gradeNo(g); return n>=1 && n<=3; }
-  function isSubLearning(subject){
-    const raw=String(subject||"").trim();
-    const parts=raw.split(/\s*(?:—|–|-|:)\s*/);
-    const candidate=parts[parts.length-1].trim().toLowerCase();
-    return ["listening","reading","writing","grammar","kusikiliza","kusoma","kuandika","sarufi","environmental"].includes(candidate);
-  }
-  function isMainSubject(subject,grade){
-    if(isG13(grade)){
-      const x=String(subject||"").trim().toLowerCase();
-      return ["english","eng","kiswahili","kiswa","environmental and cre","environmental & cre","mathematics","maths","math","creative arts","ca"].includes(x);
-    }
-    if(isG16(grade)) return !isSubLearning(subject);
-    return true;
-  }
-  function examOrder(p){
-    const x=String(p||"").toUpperCase().replace(/[\s,\-]+/g,"");
-    const y=Number((x.match(/20\d{2}/)||[0])[0]);
-    const t=x.includes("TERM3")?3:x.includes("TERM2")?2:x.includes("TERM1")?1:0;
-    const e=x.includes("ENDTERM")||x.includes("END")?3:x.includes("MIDTERM")||x.includes("MID")?2:x.includes("OPENER")?1:0;
-    return y*100+t*10+e;
-  }
-  function termKey(p){
-    const x=String(p||"").toUpperCase().replace(/[\s,\-]+/g,"");
-    const y=(x.match(/20\d{2}/)||[""])[0];
-    const t=x.includes("TERM3")?3:x.includes("TERM2")?2:x.includes("TERM1")?1:0;
-    return y && t ? y+"-T"+t : "";
-  }
-  function termLabel(key){
-    const m=String(key||"").match(/(20\d{2})-T([123])/); return m ? m[1]+" — Term "+m[2] : key;
-  }
-  function chooseTermExam(periods){
-    return [...periods].sort((a,b)=>examOrder(b)-examOrder(a))[0] || null;
-  }
-  function levelBand(score,grade){
-    const n=num(score); if(n===null) return null;
-    if(isG16(grade)) return n>=75?"EE":n>=50?"ME":n>=30?"AE":"BE";
-    return n>=90?"EE1":n>=75?"EE2":n>=58?"ME1":n>=41?"ME2":n>=31?"AE1":n>=21?"AE2":n>=11?"BE1":"BE2";
-  }
-  function averageFor(student,marks){
-    if(!marks || typeof marks!=="object") return null;
-    const grade=marks?.grade || student.grade;
-    let sum=0,count=0;
-    Object.keys(marks).forEach(subject=>{
-      if(META_KEYS.has(subject) || !isMainSubject(subject,grade)) return;
-      const n=num(marks[subject]);
-      if(n===null || n<0 || n>100) return;
-      sum+=n; count++;
-    });
-    return count ? sum/count : null;
-  }
-  function subjectStats(students, period){
-    const map={};
-    students.forEach(s=>{
-      const marks=s.marks?.[period]; if(!marks) return;
-      Object.keys(marks).forEach(subject=>{
-        if(META_KEYS.has(subject) || !isMainSubject(subject,marks?.grade || s.grade)) return;
-        const n=num(marks[subject]); if(n===null || n<0 || n>100) return;
-        if(!map[subject]) map[subject]={sum:0,count:0,ee:0,me:0,ae:0,be:0};
-        map[subject].sum+=n; map[subject].count++;
-        const band=levelBand(n,s.grade);
-        if(band && map[subject][band.toLowerCase()]!==undefined) map[subject][band.toLowerCase()]++;
-      });
-    });
-    return Object.entries(map).map(([subject,v])=>({subject,avg:v.count?v.sum/v.count:0,count:v.count,levels:v})).sort((a,b)=>b.avg-a.avg);
-  }
-  function learnerRows(students,period){
-    return students.map(s=>{const marks=s.marks?.[period]||{};return {id:s.id,name:s.name||"Unknown",grade:marks.grade||s.grade||"-",avg:averageFor(s,marks)}}).filter(x=>x.avg!==null);
-  }
-  function overallStats(students,period){
-    const rows=learnerRows(students,period);
-    const avg=rows.length?rows.reduce((a,b)=>a+b.avg,0)/rows.length:0;
-    const levels={BE:0,AE:0,ME:0,EE:0,BE1:0,AE1:0,AE2:0,ME1:0,ME2:0,EE1:0,EE2:0};
-    rows.forEach(r=>{const b=levelBand(r.avg,r.grade);if(b)levels[b]=(levels[b]||0)+1;});
-    return {rows,avg,count:rows.length,levels};
-  }
-  function gradeStats(students,period){
-    const groups={};
-    learnerRows(students,period).forEach(r=>{
-      const g=r.grade||"Unknown"; if(!groups[g])groups[g]={grade:g,sum:0,count:0}; groups[g].sum+=r.avg;groups[g].count++;
-    });
-    return Object.values(groups).map(g=>({...g,avg:g.sum/g.count})).sort((a,b)=>gradeNo(a.grade)-gradeNo(b.grade));
-  }
-
-  function getReportContainer(){ return document.getElementById("examAnalysisReport"); }
-
-  function buildAnalysisSection(){
-    const existing=document.getElementById("examAnalysisSection");
-    if(existing){
-      existing.style.display="block";
-      return existing;
-    }
-    const main=document.querySelector(".main"); if(!main) return;
-    const section=document.createElement("div");
-    section.id="examAnalysisSection";
-    section.innerHTML=`
-      <div class="rasm-analysis-shell">
-        <div class="rasm-analysis-head">
-       <h2 style="
-    background: #dc2626;
-    color: #ffffff;
-    padding: 12px 18px;
-    border-radius: 8px;
-    font-weight: 800;
-    display: inline-block;
-    box-shadow: 0 3px 8px rgba(0,0,0,0.15);
-">
-    🧠 Whole-School Examination Analysis
-</h2>
-          <p>Automated comparison of the selected term against the two preceding school terms. The report covers participation, overall performance, grades, subjects, CBC levels, top performers, improvement, concern areas and senior-management recommendations.</p>
-        </div>
-        <div class="rasm-analysis-toolbar">
-          <div id="rasmAnalysisCurrentExam" style="display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:800;color:#374151;min-width:240px">
-            <span>Current loaded examination</span>
-            <strong id="rasmAnalysisLoadedExam">No examination loaded yet</strong>
-          </div>
-          <button type="button" id="rasmRunAnalysis">📊 Generate Current + Previous 2</button>
-          <button type="button" class="secondary" id="rasmPrintAnalysis">🖨️ Print Report</button>
-        </div>
-        <div class="rasm-analysis-content">
-          <div id="rasmAnalysisStatus" class="rasm-analysis-status">Select a target term and generate the whole-school analysis.</div>
-          <div id="examAnalysisReport"><div class="rasm-analysis-empty">No analysis generated yet.</div></div>
-        </div>
-      </div>`;
-    main.appendChild(section);
-    section.style.display="block";
-    document.getElementById("rasmRunAnalysis")?.addEventListener("click",runExamAnalysis);
-    document.getElementById("rasmPrintAnalysis")?.addEventListener("click",printExamAnalysis);
-    loadAnalysisTerms();
-  }
-
-  async function loadAnalysisTerms(){
-    const label=document.getElementById("rasmAnalysisLoadedExam");
-    if(!label) return null;
-
-    // IMPORTANT:
-    // The analysis must follow the exam that the user has ALREADY LOADED.
-    // We do not require the user to load two or three exams manually.
-    const loaded =
-      window.reportContext?.examPeriod ||
-      document.getElementById("resultsExamPeriod")?.value ||
-      window.currentExamPeriod ||
-      "";
-
-    const current=String(loaded||"").trim();
-
-    if(!current){
-      label.textContent="No examination loaded yet";
-      label.style.color="#b91c1c";
-      return null;
-    }
-
-    label.textContent=current;
-    label.style.color="#15803d";
-
-    window.__rasmAnalysisCurrentExam=current;
-    return current;
-  }
-
-  async function openRasmDynamicExamAnalysis(){
-    try{
-      // The user loads ONE exam normally. This analysis then fetches the
-      // previous two recorded exam periods automatically from the database.
-      const current=await loadAnalysisTerms();
-
-      if(!current){
-        Swal.fire({
-          icon:"warning",
-          title:"Load One Examination First",
-          html:"Please load <b>one examination</b> in the normal Marks/Results area first.<br><br>After that, this analysis will automatically find the previous two recorded examinations for comparison.",
-          confirmButtonText:"OK"
-        });
-        return;
-      }
-
-      buildAnalysisSection();
-
-      const section=document.getElementById("examAnalysisSection");
-      if(section) section.style.display="block";
-
-      if(typeof window.show==="function"){
-        window.show("examAnalysisSection");
-      }
-
-      // Re-apply visibility because some versions of show() hide sections.
-      setTimeout(async function(){
-        const s=document.getElementById("examAnalysisSection");
-        if(s) s.style.display="block";
-        await loadAnalysisTerms();
-        await runExamAnalysis();
-      },100);
-
-    }catch(err){
-      console.error("Dynamic exam analysis opening error:",err);
-      Swal.fire({
-        icon:"error",
-        title:"Analysis Could Not Open",
-        text:err?.message || "Please load one examination first and try again."
-      });
-    }
-  }
-
-  async function runExamAnalysis(){
-    const status=document.getElementById("rasmAnalysisStatus");
-    const out=getReportContainer();
-    const selected =
-      window.__rasmAnalysisCurrentExam ||
-      window.reportContext?.examPeriod ||
-      document.getElementById("resultsExamPeriod")?.value ||
-      window.currentExamPeriod ||
-      "";
-    if(!status||!out) return;
-    try{
-      status.innerHTML="⏳ Reading school examination records and preparing the analysis…";
-      const schoolId=window.schoolId||localStorage.getItem("schoolId")||sessionStorage.getItem("schoolId");
-      if(!schoolId) throw new Error("School ID is missing. Please login again.");
-      const snap=await window.fastGet(window.schoolRef("students"));
-      if(!snap?.exists?.()) throw new Error("No learners were found for this school.");
-      const students=[]; const periods=new Set();
-      snap.forEach(ch=>{
-        const data=ch.val()||{}; const marks=data.marks||{};
-        Object.keys(marks).forEach(p=>periods.add(p));
-        students.push({id:ch.key,name:data.name||"Unknown",grade:data.grade||"",marks});
-      });
-      // Work with distinct, actual exam-period keys—not just year/term.
-      // Midterm and Endterm in the same term are different assessments.
-      const periodList=[...periods].filter(p=>termKey(p)).sort((a,b)=>examOrder(a)-examOrder(b));
-      const canonical=p=>String(p||"").toLowerCase().replace(/[^a-z0-9]/g,"");
-      const normalizedSelected=canonical(selected);
-      let targetPeriod=periodList.find(p=>canonical(p)===normalizedSelected)||"";
-      if(!targetPeriod && periodList.length) targetPeriod=periodList[periodList.length-1];
-      if(!targetPeriod) throw new Error("No loaded examination was found. Please load one examination first.");
-      const ti=periodList.findIndex(p=>canonical(p)===canonical(targetPeriod));
-      const selectedKeys=periodList.slice(Math.max(0,ti-2),ti+1);
-      const termData=selectedKeys.map((period,index)=>({
-        key:period,
-        label:period,
-        period,
-        stats:null
-      }));
-      termData.forEach(t=>{t.stats=overallStats(students,t.period);});
-      const current=termData[termData.length-1];
-      const previous=termData.length>1?termData[termData.length-2]:null;
-      const old=termData.length>2?termData[termData.length-3]:null;
-      const enrolled=students.length;
-      const coverage=current.stats.count;
-      const prevCoverage=previous?.stats.count||0;
-      const change=previous?current.stats.avg-previous.stats.avg:null;
-      const coverageChange=previous?coverage-prevCoverage:null;
-
-      // Grade comparison across the selected three terms.
-      const gradeMap={};
-      termData.forEach(t=>{gradeMap[t.key]=gradeStats(students,t.period);});
-      const grades=[...new Set(termData.flatMap(t=>gradeMap[t.key].map(g=>g.grade)))].sort((a,b)=>gradeNo(a)-gradeNo(b));
-
-      // Subject comparison: current versus immediately previous term.
-      const currentSubjects=subjectStats(students,current.period);
-      const prevSubjects=previous?subjectStats(students,previous.period):[];
-      const prevMap=Object.fromEntries(prevSubjects.map(x=>[x.subject,x]));
-      const subjects=currentSubjects.map(x=>({...x,prevAvg:prevMap[x.subject]?.avg??null,delta:prevMap[x.subject]?x.avg-prevMap[x.subject].avg:null}));
-
-      // Learner progress and top performers.
-      const curRows=current.stats.rows;
-      const prevRows=previous?previous.stats.rows:[];
-      const oldRows=old?old.stats.rows:[];
-      const prevMapLearner=Object.fromEntries(prevRows.map(x=>[x.id,x]));
-      const oldMapLearner=Object.fromEntries(oldRows.map(x=>[x.id,x]));
-      const progress=curRows.map(x=>({...x,prevAvg:prevMapLearner[x.id]?.avg??null,delta:prevMapLearner[x.id]?x.avg-prevMapLearner[x.id].avg:null,oldAvg:oldMapLearner[x.id]?.avg??null}));
-      const improved=progress.filter(x=>x.delta!==null).sort((a,b)=>b.delta-a.delta).slice(0,10);
-      const declining=progress.filter(x=>x.delta!==null).sort((a,b)=>a.delta-b.delta).slice(0,10);
-      const top=curRows.slice().sort((a,b)=>b.avg-a.avg).slice(0,10);
-      const concerns=curRows.filter(x=>x.avg<50).sort((a,b)=>a.avg-b.avg).slice(0,12);
-
-      const pct=n=>enrolled?n/enrolled*100:0;
-      const fmt=n=>Number.isFinite(n)?n.toFixed(1):"—";
-      const deltaHtml=d=>d===null?'<span class="rasm-analysis-neutral">—</span>':`<span class="${d>0.05?'rasm-analysis-good':d<-0.05?'rasm-analysis-bad':'rasm-analysis-neutral'}">${d>0?'+':''}${fmt(d)}%</span>`;
-      const levelHtml=(stats)=>{
-        const total=stats.count||0; if(!total)return '<span class="rasm-analysis-neutral">No data</span>';
-        const mixed={BE:0,AE:0,ME:0,EE:0,BE1:0,BE2:0,AE1:0,AE2:0,ME1:0,ME2:0,EE1:0,EE2:0};
-        (stats.rows||[]).forEach(r=>{const b=levelBand(r.avg,r.grade);if(b)mixed[b]=(mixed[b]||0)+1;});
-        const labels=[['BE','BE'],['AE','AE'],['ME','ME'],['EE','EE'],['BE1','BE1'],['BE2','BE2'],['AE1','AE1'],['AE2','AE2'],['ME1','ME1'],['ME2','ME2'],['EE1','EE1'],['EE2','EE2']];
-        return labels.filter(([k])=>mixed[k]>0).map(([k,label])=>`<span style="display:inline-block;margin:2px 5px 2px 0;font-size:11px"><b>${label}</b> ${fmt(mixed[k]/total*100)}%</span>`).join('');
-      };
-      const gradeTable=grades.map(g=>{
-        const cells=termData.map(t=>{const x=gradeMap[t.key].find(z=>z.grade===g);return x?`<td>${fmt(x.avg)}%</td><td>${x.count}</td>`:'<td>—</td><td>0</td>';}).join('');
-        return `<tr><td><b>${esc(g)}</b></td>${cells}</tr>`;
-      }).join('');
-      const subjectTable=subjects.map(x=>`<tr><td><b>${esc(x.subject)}</b></td><td>${fmt(x.avg)}%</td><td>${x.count}</td><td>${x.prevAvg===null?'—':fmt(x.prevAvg)+'%'}</td><td>${deltaHtml(x.delta)}</td><td><div class="rasm-analysis-bar"><i style="width:${Math.max(0,Math.min(100,x.avg))}%"></i></div></td></tr>`).join('');
-      const performerTable=top.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.grade)}</td><td>${fmt(x.avg)}%</td><td>${esc(levelBand(x.avg,x.grade)||'—')}</td></tr>`).join('');
-      const improveTable=improved.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.grade)}</td><td>${fmt(x.prevAvg)}%</td><td>${fmt(x.avg)}%</td><td class="rasm-analysis-good">+${fmt(x.delta)}%</td></tr>`).join('');
-      const declineTable=declining.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.grade)}</td><td>${fmt(x.prevAvg)}%</td><td>${fmt(x.avg)}%</td><td class="rasm-analysis-bad">${fmt(x.delta)}%</td></tr>`).join('');
-      const concernTable=concerns.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.grade)}</td><td>${fmt(x.avg)}%</td><td>${esc(levelBand(x.avg,x.grade)||'—')}</td><td>${x.delta===null?'No previous record':(x.delta<0?'Declined '+fmt(Math.abs(x.delta))+'%':x.delta>0?'Improved '+fmt(x.delta)+'%':'No change')}</td></tr>`).join('');
-      const termCards=termData.map(t=>`<div class="rasm-analysis-card"><div class="k">${esc(t.label)}</div><div class="v">${fmt(t.stats.avg)}%</div><div class="s">${esc(t.period||'No exam period')} · ${t.stats.count} learners analysed</div></div>`).join('');
-      const recs=[];
-      if(change!==null && change<0) recs.push(`Whole-school average declined by ${fmt(Math.abs(change))} percentage points from ${previous.label} to ${current.label}. Departments should review weak subjects and learner groups before the next examination.`);
-      if(change!==null && change>0) recs.push(`Whole-school average improved by ${fmt(change)} percentage points. Identify the teaching and intervention practices behind the improvement and scale them across weaker grades.`);
-      if(coverageChange!==null && coverageChange<0) recs.push(`Recorded examination participation fell by ${Math.abs(coverageChange)} learners compared with the previous term. Verify missing marks before making high-stakes performance conclusions.`);
-      const weakSubjects=subjects.filter(x=>x.avg<50).sort((a,b)=>a.avg-b.avg).slice(0,5);
-      if(weakSubjects.length) recs.push(`Priority subjects below 50%: ${weakSubjects.map(x=>x.subject+' ('+fmt(x.avg)+'%)').join(', ')}.`);
-      const strongSubjects=subjects.filter(x=>x.avg>=75).sort((a,b)=>b.avg-a.avg).slice(0,5);
-      if(strongSubjects.length) recs.push(`Strong subjects at or above 75%: ${strongSubjects.map(x=>x.subject+' ('+fmt(x.avg)+'%)').join(', ')}. Consider sharing successful classroom practices.`);
-      if(concerns.length) recs.push(`${concerns.length} learners in the displayed concern list are currently below 50%. Use targeted support, subject-level diagnosis and progress tracking rather than relying only on the overall average.`);
-      if(!recs.length) recs.push('The available records do not show a major decline or critical gap. Continue monitoring subject, grade and learner-level trends each term.');
-
-      out.innerHTML=`
-        <div class="rasm-analysis-cards">
-          ${termCards}
-          <div class="rasm-analysis-card"><div class="k">Current coverage</div><div class="v">${fmt(pct(coverage))}%</div><div class="s">${coverage} of ${enrolled} learners have usable marks</div></div>
-          <div class="rasm-analysis-card"><div class="k">Term change</div><div class="v">${change===null?'—':(change>0?'+':'')+fmt(change)+'%'}</div><div class="s">Compared with ${previous?esc(previous.label):'previous term'}</div></div>
-        </div>
-
-        <div class="rasm-analysis-panel" style="margin-bottom:16px">
-          <h3>📌 Executive Summary</h3>
-          <div class="rasm-analysis-note"><b>Analysis window:</b> ${termData.map(t=>esc(t.label)+' — '+esc(t.period||'No exam')).join(' → ')}<br><b>Current school average:</b> ${fmt(current.stats.avg)}% · <b>Learners analysed:</b> ${coverage}/${enrolled} · <b>Change from previous:</b> ${change===null?'Not available':(change>0?'+':'')+fmt(change)+' percentage points'}.</div>
-        </div>
-
-        <div class="rasm-analysis-panel" style="margin-bottom:16px">
-          <h3>📅 Three-Term School Performance Trend</h3>
-          <div class="rasm-analysis-table-wrap"><table class="rasm-analysis-table"><thead><tr><th>Term</th><th>Exam Used</th><th>Learners</th><th>Coverage</th><th>School Average</th><th>Level Distribution</th></tr></thead><tbody>
-            ${termData.map(t=>`<tr><td><b>${esc(t.label)}</b></td><td>${esc(t.period||'—')}</td><td>${t.stats.count}</td><td>${fmt(pct(t.stats.count))}%</td><td><b>${fmt(t.stats.avg)}%</b></td><td>${levelHtml(t.stats)}</td></tr>`).join('')}
-          </tbody></table></div>
-          <div class="rasm-analysis-note">For Grades 1–6, CBC levels use <b>BE 0–29</b>, <b>AE 30–49</b>, <b>ME 50–74</b>, <b>EE 75–100</b>. Grades 7–12 retain the existing RASM 360 grading scale.</div>
-        </div>
-
-        <div class="rasm-analysis-grid">
-          <div class="rasm-analysis-panel"><h3 style="
-    background: #dc2626;
-    color: #ffffff;
-    padding: 10px 16px;
-    border-radius: 7px;
-    font-weight: 800;
-    display: inline-block;
-    box-shadow: 0 3px 8px rgba(0,0,0,0.15);
-">
-    🎓 Grade-by-Grade Comparison
-</h3><div class="rasm-analysis-table-wrap"><table class="rasm-analysis-table"><thead><tr><th>Grade</th>${termData.map(t=>`<th>${esc(t.label)}</th><th>Learners</th>`).join('')}</tr></thead><tbody>${gradeTable||'<tr><td colspan="10">No grade data</td></tr>'}</tbody></table></div></div>
-          <div class="rasm-analysis-panel"><h3>📚 Subject Performance</h3><div class="rasm-analysis-table-wrap"><table class="rasm-analysis-table"><thead><tr><th>Subject</th><th>Current Avg</th><th>Entries</th><th>Previous Avg</th><th>Change</th><th>Performance</th></tr></thead><tbody>${subjectTable||'<tr><td colspan="6">No subject data</td></tr>'}</tbody></table></div></div>
-        </div>
-
-        <div class="rasm-analysis-grid">
-          <div class="rasm-analysis-panel"><h3>🏆 Current Top 10 Learners</h3><div class="rasm-analysis-table-wrap"><table class="rasm-analysis-table"><thead><tr><th>#</th><th>Learner</th><th>Grade</th><th>Average</th><th>Level</th></tr></thead><tbody>${performerTable||'<tr><td colspan="5">No learner data</td></tr>'}</tbody></table></div></div>
-          <div class="rasm-analysis-panel"><h3>🚀 Most Improved Learners</h3><div class="rasm-analysis-table-wrap"><table class="rasm-analysis-table"><thead><tr><th>#</th><th>Learner</th><th>Grade</th><th>Previous</th><th>Current</th><th>Change</th></tr></thead><tbody>${improveTable||'<tr><td colspan="6">No comparable learner records</td></tr>'}</tbody></table></div></div>
-        </div>
-
-        <div class="rasm-analysis-grid">
-          <div class="rasm-analysis-panel"><h3>⚠️ Largest Learner Declines</h3><div class="rasm-analysis-table-wrap"><table class="rasm-analysis-table"><thead><tr><th>#</th><th>Learner</th><th>Grade</th><th>Previous</th><th>Current</th><th>Change</th></tr></thead><tbody>${declineTable||'<tr><td colspan="6">No declines detected</td></tr>'}</tbody></table></div></div>
-          <div class="rasm-analysis-panel"><h3>🛟 Learners Requiring Academic Attention</h3><div class="rasm-analysis-table-wrap"><table class="rasm-analysis-table"><thead><tr><th>#</th><th>Learner</th><th>Grade</th><th>Average</th><th>Level</th><th>Trend</th></tr></thead><tbody>${concernTable||'<tr><td colspan="6">No learners below 50% in available records</td></tr>'}</tbody></table></div></div>
-        </div>
-
-        <div class="rasm-analysis-panel" style="margin-bottom:16px">
-          <h3>🧭 Senior Teacher / Academic Team Recommendations</h3>
-          <ol class="rasm-analysis-list">${recs.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
-        </div>
-
-        <div class="rasm-analysis-panel">
-          <h3>📄 Report Interpretation</h3>
-          <p style="margin:0;font-size:13px;line-height:1.7;color:#4b5563">This report analyses recorded examination marks in the school's learner records. A missing mark is not treated as zero; participation and coverage are reported separately. Subject comparisons use subjects with usable numeric marks, while Grade 1–6 sub-learning areas are excluded from calculated main-subject performance in line with the RASM 360 reporting rules.</p>
-        </div>`;
-
-      status.innerHTML=`✅ Analysis complete for <b>${esc(current.period || current.label)}</b>. The system automatically used the current loaded examination plus the two preceding recorded examinations where data exists.`;
-      window.__rasmExamAnalysisData={students,termData,current,previous,old};
-    }catch(err){
-      console.error("RASM exam analysis error:",err);
-      status.innerHTML=`❌ <b>Analysis could not be completed.</b> ${esc(err.message||"Unknown error")}`;
-      out.innerHTML='<div class="rasm-analysis-empty">Please check that examination marks have been recorded and try again.</div>';
-    }
-  }
-
-  function printExamAnalysis(){
-    const report=getReportContainer(); if(!report || report.innerText.trim()==="No analysis generated yet.") return;
-    const school=window.currentSchool||{};
-    const win=window.open("","_blank","width=1200,height=850");
-    if(!win){ try{ Swal.fire("Print Blocked","Please allow pop-ups for RASM 360, then try again.","warning"); }catch(_){} return; }
-    win.document.write(`<!doctype html><html><head><title>${esc(school.name||"RASM 360")} — Examination Analysis</title><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;color:#111827;padding:24px}h1{font-size:22px;margin:0 0 4px}h2,h3{color:#111827}table{width:100%;border-collapse:collapse;margin:10px 0 20px;font-size:11px}th{background:#111827;color:#fff;padding:7px;text-align:left}td{border:1px solid #ddd;padding:7px}.rasm-analysis-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rasm-analysis-card{border:1px solid #ddd;padding:10px;border-radius:8px}.rasm-analysis-card .k{font-size:9px;color:#666}.rasm-analysis-card .v{font-size:18px;font-weight:bold}.rasm-analysis-card .s{font-size:9px;color:#666}.rasm-analysis-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rasm-analysis-panel{border:1px solid #ddd;padding:10px;border-radius:8px;margin-bottom:12px}.rasm-analysis-note{padding:8px;background:#f3f6fa}.rasm-analysis-list{line-height:1.7}@media print{body{padding:0}}</style></head><body><h1>${esc(school.name||"RASM 360 School")}</h1><div>${esc(school.motto||"")}</div><hr>${report.innerHTML}</body></html>`);
-    win.document.close(); win.focus(); setTimeout(()=>win.print(),250);
-  }
-  window.runRasmExamAnalysis=runExamAnalysis;
-  window.printRasmExamAnalysis=printExamAnalysis;
-  window.buildRasmExamAnalysisSection=buildAnalysisSection;
-  window.loadRasmAnalysisTerms=loadAnalysisTerms;
-  window.openRasmDynamicExamAnalysis=openRasmDynamicExamAnalysis;
-
-  /* =========================================================
-     3. ADD MENU ENTRY + INITIALIZE
-     ========================================================= */
-  function installExamAnalysisMenu(){
-    const submenu=document.getElementById("examsSubmenu");
-    if(!submenu || document.getElementById("menuExamAnalysis")) return;
-    const btn=document.createElement("button");
-    btn.id="menuExamAnalysis";
-    btn.type="button";
-    btn.innerHTML="🧠 Two-Term Exam Analysis";
-    btn.addEventListener("click",function(){
-      buildAnalysisSection();
-      if(typeof window.show === "function") window.show("examAnalysisSection");
-      setTimeout(loadAnalysisTerms,50);
-    });
-    const printBtn=submenu.querySelector("button[onclick*='printSelectedReport']");
-    if(printBtn) submenu.insertBefore(btn,printBtn); else submenu.appendChild(btn);
-  }
-
   function init(){
     navStack=getStoredStack();
     ensureBackButton();
     installShowHistory();
-    installExamAnalysisMenu();
-    buildAnalysisSection();
     updateBackButton();
     if(!lastSection) lastSection=window.__activeSection||window.currentSection||"dashboard";
-    setTimeout(function(){ installShowHistory(); installExamAnalysisMenu(); updateBackButton(); },300);
+    setTimeout(function(){
+      installShowHistory();
+      updateBackButton();
+    },300);
   }
 
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded",init);
@@ -136495,27 +136267,26 @@ function rasmCanonicalSubjectName(value, gradeValue = ""){
   }
 
   async function collectAnalysisX(){
-    const selected=window.__rasmAnalysisCurrentExam ||
-      window.reportContext?.examPeriod ||
+    const selected=window.reportContext?.examPeriod ||
       document.getElementById("resultsExamPeriod")?.value ||
-      window.currentExamPeriod || "";
+      window.currentExamPeriod || window.__rasmAnalysisCurrentExam || "";
     const schoolId=window.schoolId||localStorage.getItem("schoolId")||sessionStorage.getItem("schoolId");
     if(!schoolId) throw new Error("School ID is missing. Please login again.");
-    const snap=await window.fastGet(window.schoolRef("students"));
-    if(!snap?.exists?.()) throw new Error("No learners were found for this school.");
+    const learnerRecords=await window.rasmReadSchoolLearnerRows(20000);
+    if(!learnerRecords.length) throw new Error("No learner records were found under this school.");
 
     const students=[];
     const periodAliases=new Map();
     const canonicalPeriod=value=>String(value||"").normalize("NFKC").toLowerCase().replace(/[^a-z0-9]/g,"");
-    snap.forEach(ch=>{
-      const data=ch.val()||{}, marks=data.marks||{};
+    learnerRecords.forEach(record=>{
+      const data=record.data||{}, marks=data.marks||{};
       Object.keys(marks).forEach(period=>{
         const key=canonicalPeriod(period);
         if(!key) return;
         if(!periodAliases.has(key)) periodAliases.set(key,[]);
         if(!periodAliases.get(key).includes(period)) periodAliases.get(key).push(period);
       });
-      students.push({id:ch.key,name:data.name||"Unknown",grade:data.grade||data.gradeName||data.className||"",marks});
+      students.push({id:record.id,name:data.name||data.fullName||data.studentName||"Unknown",grade:data.grade||data.gradeName||data.className||data.currentGrade||data.form||"",marks});
     });
 
     // Firebase data may contain several spelling variants for the SAME exam
@@ -136570,8 +136341,9 @@ function rasmCanonicalSubjectName(value, gradeValue = ""){
     else if (selectedGradeNo !== null && selectedGradeNo >= 10 && selectedGradeNo <= 12) activeBand = "Grades 10–12";
 
     const targetIndex=orderedGroups.findIndex(g=>g.key===targetGroup.key);
-    // Select the target exam and at most one genuinely earlier distinct exam.
-    const selectedGroups=orderedGroups.slice(Math.max(0,targetIndex-1),targetIndex+1);
+    // Select the target exam and up to two genuinely earlier distinct exams.
+    // The analysis menu promises current + previous two examinations.
+    const selectedGroups=orderedGroups.slice(Math.max(0,targetIndex-2),targetIndex+1);
     const termData=selectedGroups.map(g=>({
       key:g.key,
       label:g.display,
@@ -137504,7 +137276,9 @@ return `
   async function runSeparateAnalysisX(){
     const status=document.getElementById("rasmSeparateStatus");
     const out=document.getElementById("rasmSeparateReports");
-    if(!status || !out) return;
+    if(!status || !out) throw new Error("The examination analysis report area is missing. Close the panel and reopen it.");
+    if(window.__rasmSeparateAnalysisRunning) return;
+    window.__rasmSeparateAnalysisRunning=true;
     showRasmAnalysisLoader("Reading learners, examinations, subjects and class means…");
     status.textContent="⏳ Generating whole-school examination analysis…";
     try{
@@ -137521,6 +137295,7 @@ return `
       out.innerHTML="";
     }finally{
       hideRasmAnalysisLoader();
+      window.__rasmSeparateAnalysisRunning=false;
     }
   }
 
@@ -137831,17 +137606,50 @@ return `
   };
 
 
-  window.openRasmDynamicExamAnalysis=function(){
+  // Expose the local builder/runner so the final launcher can recover even if
+  // another navigation script has replaced the original section.
+  window.buildRasmSeparateExamAnalysisSection = buildSeparateSectionX;
+  window.runRasmSeparateExamAnalysis = runSeparateAnalysisX;
+
+  window.openRasmDynamicExamAnalysis=async function(){
     try{
-      buildSeparateSectionX();
+      let section=document.getElementById("examAnalysisSection");
+      if(!section || !section.querySelector("#rasmSeparateReports")) {
+        section=buildSeparateSectionX();
+      }
+      if(!section) throw new Error("The examination analysis panel could not be mounted. Please reload the page.");
+      // The analysis is launched from the Exams picker; close it before moving
+      // focus to the page section to avoid hiding a focused modal descendant.
+      try { if(window.Swal && window.Swal.isVisible && window.Swal.isVisible()) window.Swal.close(); } catch(_) {}
       if(typeof window.show==="function") window.show("examAnalysisSection");
-      const s=document.getElementById("examAnalysisSection"); if(s) s.style.display="block";
-      runSeparateAnalysisX();
+      section.style.display="block";
+      section.setAttribute("aria-live","polite");
+      if (!section.hasAttribute("tabindex")) section.setAttribute("tabindex","-1");
+      try { section.focus({preventScroll:true}); } catch (_) {}
+      const status=document.getElementById("rasmSeparateStatus");
+      if(status) status.textContent="Preparing examination analysis…";
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      await runSeparateAnalysisX();
     }catch(err){
-      console.error(err);
-      try{Swal.fire("Analysis Error",err.message||"Unable to open analysis.","error");}catch(_){}
+      console.error("WHOLE_SCHOOL_EXAM_ANALYSIS_LAUNCH_FAILED:",err);
+      const status=document.getElementById("rasmSeparateStatus");
+      if(status) status.textContent="Analysis could not start: "+(err?.message||"Unknown error");
+      try{if(window.Swal) await Swal.fire({icon:"error",title:"Analysis Error",text:err?.message||"Unable to open whole-school analysis."});}catch(_){}
     }
   };
+
+  // The Exams menu is built inside a modal after page initialization.
+  // Delegate the click so the handler also works when that button is created later.
+  if(!window.__rasmWholeSchoolAnalysisDelegated){
+    window.__rasmWholeSchoolAnalysisDelegated=true;
+    document.addEventListener("click",function(event){
+      const button=event.target?.closest?.("#menuExamAnalysis");
+      if(!button) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.openRasmDynamicExamAnalysis();
+    },true);
+  }
 
   function installSeparateExamMenuX(){
     const oldBtn=document.getElementById("menuExamAnalysis");
@@ -146441,6 +146249,49 @@ if (!window.__rasmRecycleCheckboxEventsBound) {
     font-weight:800;
     white-space:nowrap;
   }
+
+  /* Circulation & Returns — clean, readable learner and book hierarchy */
+  #returnsContainer{display:flex;flex-direction:column;gap:16px}
+  .rasm-return-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:4px}
+  .rasm-return-bulk-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 15px;background:#ecfdf5;border:1px solid #bbf7d0;border-radius:12px;margin-bottom:2px}
+  .rasm-return-bulk-note{display:flex;flex-direction:column;gap:3px;color:#166534;font-size:13px}
+  .rasm-return-bulk-note strong{font-size:14px;font-weight:900}
+  .rasm-return-bulk-note span{font-size:12px;color:#15803d}
+  .rasm-return-bulk-button{border:0;border-radius:9px;padding:11px 16px;background:#16a34a;color:#fff;font-weight:900;font-size:13px;cursor:pointer;box-shadow:0 3px 9px rgba(22,163,74,.18)}
+  .rasm-return-bulk-button:disabled{background:#94a3b8;box-shadow:none;cursor:not-allowed;opacity:.75}
+  .rasm-return-metric{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px}
+  .rasm-return-metric small{display:block;color:#64748b;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+  .rasm-return-metric strong{display:block;color:#0f172a;font-size:22px;margin-top:4px}
+  .rasm-library-return-card{background:#f1f7ff;border:1px solid #cfe0f5;border-radius:15px;padding:16px;box-shadow:0 5px 16px rgba(15,23,42,.045)}
+  .rasm-return-learner-select{display:flex;align-items:center;gap:7px;margin-top:9px;color:#1e40af;font-size:12px;font-weight:800;cursor:pointer}
+  .rasm-return-learner-select input{width:17px;height:17px;margin:0;accent-color:#2563eb;cursor:pointer}
+  .rasm-return-learner-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding-bottom:13px;border-bottom:1px solid #e9eef5;margin-bottom:12px}
+  .rasm-return-learner-name{font-size:17px;font-weight:900;color:#0f172a;line-height:1.3}
+  .rasm-return-learner-meta{display:flex;gap:7px 14px;flex-wrap:wrap;margin-top:6px;color:#64748b;font-size:12px}
+  .rasm-return-grade{background:#eff6ff;color:#1d4ed8;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:900;white-space:nowrap}
+  .rasm-return-book-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:11px}
+  .rasm-return-book{min-width:0;border:1px solid #e5eaf1;border-radius:12px;padding:13px;background:#fbfdff}
+  .rasm-return-book-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .rasm-return-book-title{font-size:14px;font-weight:900;color:#172033;line-height:1.4;overflow-wrap:anywhere}
+  .rasm-return-book-sub{font-size:11px;color:#64748b;margin-top:3px}
+  .rasm-return-book-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+  .rasm-return-book-field{min-width:0;background:#fff;border:1px solid #edf1f5;border-radius:8px;padding:8px}
+  .rasm-return-book-field small{display:block;color:#64748b;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.035em}
+  .rasm-return-book-field strong{display:block;color:#334155;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+  .rasm-return-book-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px solid #e8edf3}
+  .rasm-return-book-actions button{min-height:35px}
+  .rasm-return-select-wrap{display:flex;align-items:center;gap:7px;color:#64748b;font-size:11px;font-weight:700}
+  .rasm-return-status{display:inline-flex;align-items:center;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:900}
+  .rasm-return-status.borrowed{background:#dbeafe;color:#1d4ed8}
+  .rasm-return-status.lost{background:#fee2e2;color:#991b1b}
+  .rasm-return-due-overdue{color:#b91c1c!important}
+  @media(max-width:520px){
+    .rasm-library-return-card{padding:12px}
+    .rasm-return-book-grid{gap:7px}
+    .rasm-return-book-field{padding:7px}
+    .rasm-return-learner-name{font-size:15px}
+  }
+
   @media(max-width:900px){
     .rasm-library-return-head{display:none;}
     .rasm-library-return-row{
@@ -146588,6 +146439,37 @@ if (!window.__rasmRecycleCheckboxEventsBound) {
 
   function dateNow(){
     return new Date().toLocaleDateString();
+  }
+
+  function returnDateLabel(value){
+    const raw = cleanText(value);
+    if(!raw) return "Not recorded";
+    let day, month, year;
+    let m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|T)/);
+    if(m){ year=Number(m[1]); month=Number(m[2]); day=Number(m[3]); }
+    else {
+      m = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+      if(m){ day=Number(m[1]); month=Number(m[2]); year=Number(m[3]); }
+    }
+    if(!day || !month || !year || month>12 || day>31) return raw;
+    const date = new Date(year,month-1,day);
+    if(date.getFullYear()!==year || date.getMonth()!==month-1 || date.getDate()!==day) return raw;
+    return date.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+  }
+
+  function returnDateIsOverdue(value){
+    const raw = cleanText(value);
+    let m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|T)/);
+    let day,month,year;
+    if(m){year=+m[1];month=+m[2];day=+m[3];}
+    else {
+      m=raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+      if(!m) return false;
+      day=+m[1];month=+m[2];year=+m[3];
+    }
+    if(!day||!month||!year||month>12||day>31) return false;
+    const due=new Date(year,month-1,day); due.setHours(23,59,59,999);
+    return due.getTime()<Date.now();
   }
 
   function isoNow(){
@@ -146935,101 +146817,140 @@ if (!window.__rasmRecycleCheckboxEventsBound) {
         grouped.get(target).push(row);
       });
 
-      let html = "";
-      grouped.forEach((items, borrowerKey)=>{
+      /* Sort learners and their books so the same borrower is easy to scan. */
+      grouped.forEach(items => items.sort((a,b) =>
+        a.bookTitle.localeCompare(b.bookTitle,undefined,{numeric:true,sensitivity:"base"})
+      ));
+      const orderedGroups = [...grouped.entries()].sort((a,b) =>
+        cleanText(a[1][0]?.borrowerName).localeCompare(cleanText(b[1][0]?.borrowerName),undefined,{sensitivity:"base"})
+      );
+
+      const borrowedCount = rows.filter(r=>r.status==="Borrowed").length;
+      const lostCount = rows.filter(r=>r.status==="Lost").length;
+      const learnerCount = orderedGroups.length;
+      let html = `
+        <div class="rasm-return-overview">
+          <div class="rasm-return-metric"><small>Learners shown</small><strong>${learnerCount}</strong></div>
+          <div class="rasm-return-metric"><small>Books on loan</small><strong>${borrowedCount}</strong></div>
+          <div class="rasm-return-metric"><small>Lost / accountable</small><strong>${lostCount}</strong></div>
+          <div class="rasm-return-metric"><small>Total records</small><strong>${rows.length}</strong></div>
+        </div>
+        <div class="rasm-return-bulk-toolbar">
+          <div class="rasm-return-bulk-note">
+            <strong>Bulk return</strong>
+            <span id="rasmReturnSelectedCount">${selectedById.size} book(s) selected</span>
+          </div>
+          <button type="button" id="rasmReturnSelectedBooksBtn" class="rasm-return-bulk-button" ${selectedById.size ? "" : "disabled"}>
+            ↩️ Return Selected Books (${selectedById.size})
+          </button>
+        </div>`;
+
+      orderedGroups.forEach(([borrowerKey,items])=>{
         const first = items[0];
         const learnerLabel = escapeHTML(first.borrowerName);
         const learnerAdm = escapeHTML(first.borrowerAdm || "-");
+        const learnerGrade = escapeHTML(first.grade || "Grade not recorded");
+        const learnerBorrowed = items.filter(item=>item.status === "Borrowed");
+        const learnerReturnIds = learnerBorrowed.map(item=>`${item.bookId}::${item.copyKey}`);
+        const learnerAllSelected = learnerReturnIds.length > 0 && learnerReturnIds.every(id=>selectedById.has(id));
 
         html += `
-          <div class="rasm-library-return-card" style="margin-bottom:14px;">
-            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <section class="rasm-library-return-card">
+            <header class="rasm-return-learner-head">
               <div>
-                <div style="font-size:17px;font-weight:900;color:#0f172a;">👨‍🎓 ${learnerLabel}</div>
-                <div style="font-size:12px;color:#64748b;margin-top:3px;">
-                  Admission: <b>${learnerAdm}</b> · ${items.length} active book record${items.length===1?"":"s"}
+                <div class="rasm-return-learner-name">👨‍🎓 ${learnerLabel}</div>
+                <div class="rasm-return-learner-meta">
+                  <span><b>Admission:</b> ${learnerAdm}</span>
+                  <span><b>Active records:</b> ${items.length}</span>
+                  <span><b>Borrowed books:</b> ${learnerBorrowed.length}</span>
                 </div>
+                <label class="rasm-return-learner-select">
+                  <input type="checkbox" class="rasm-library-return-learner-select"
+                    data-learner-return-key="${escapeHTML(borrowerKey)}"
+                    ${learnerAllSelected ? "checked" : ""}
+                    ${learnerReturnIds.length ? "" : "disabled"}>
+                  Select all borrowed books for this learner
+                </label>
               </div>
-              <div style="font-size:12px;font-weight:800;color:#2563eb;">
-                ${escapeHTML(first.grade || "Grade not recorded")}
-              </div>
-            </div>
+              <span class="rasm-return-grade">${learnerGrade}</span>
+            </header>
+            <div class="rasm-return-book-list">
+              <div class="rasm-return-book-list-heading" style="display:flex;justify-content:flex-end;align-items:center;margin:2px 0 12px;">
+                <span class="rasm-return-borrowed-total" style="display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:#dbeafe;color:#1e40af;border:1px solid #bfdbfe;font-size:12px;font-weight:800;white-space:nowrap;">
+                  📚 ${learnerBorrowed.length} ${learnerBorrowed.length === 1 ? "copy" : "copies"} borrowed
+                </span>
+              </div>`;
 
-            <div class="rasm-library-return-row rasm-library-return-head">
-              <div></div><div>Book</div><div>Copy / Accession</div><div>Category</div><div>Borrowed</div><div>Due</div><div>Status / Action</div>
-            </div>`;
-
-        items.forEach((row,index)=>{
+        items.forEach(row=>{
           const rowId = `${row.bookId}::${row.copyKey}`;
-          const checked = selectedById.has(rowId) ? " checked" : "";
           const isLost = row.status === "Lost";
-          const statusStyle = isLost
-            ? "background:#fee2e2;color:#991b1b;"
-            : "background:#dbeafe;color:#1d4ed8;";
+          const checked = !isLost && selectedById.has(rowId) ? " checked" : "";
+          const overdue = !isLost && returnDateIsOverdue(row.dueDate);
+          const statusClass = isLost ? "lost" : "borrowed";
+          const statusLabel = isLost ? "❌ Lost — learner accountable" : (overdue ? "⚠️ Overdue" : "📚 Borrowed");
+          const dueClass = overdue ? "rasm-return-due-overdue" : "";
+          const action = isLost
+            ? `<button type="button" class="rasm-library-accountability-btn"
+                 data-book-id="${escapeHTML(row.bookId)}"
+                 data-book-number="${escapeHTML(row.bookNumber)}"
+                 style="border:0;border-radius:8px;padding:8px 11px;background:#7c2d12;color:#fff;font-weight:800;cursor:pointer;">
+                 View accountability
+               </button>`
+            : `<button type="button" class="rasm-library-return-one"
+                 data-book-id="${escapeHTML(row.bookId)}"
+                 data-book-number="${escapeHTML(row.bookNumber)}"
+                 style="border:0;border-radius:8px;padding:8px 12px;background:#15803d;color:#fff;font-weight:800;cursor:pointer;">
+                 ↩ Return this book
+               </button>`;
 
           html += `
-            <div class="rasm-library-return-row">
-              <div>
-                <input
-                  type="checkbox"
-                  class="rasm-library-return-select"
-                  data-return-id="${escapeHTML(rowId)}"
-                  ${checked}
-                  style="width:18px;height:18px;cursor:pointer;">
-              </div>
-
-              <div data-label="Book" style="font-weight:800;color:#0f172a;">
-                📕 ${escapeHTML(row.bookTitle)}
-                ${row.isbn ? `<div style="font-size:11px;color:#64748b;">ISBN: ${escapeHTML(row.isbn)}</div>` : ""}
-              </div>
-
-              <div data-label="Copy / Accession" style="font-weight:800;">
-                🔢 ${escapeHTML(row.bookNumber)}
-              </div>
-
-              <div data-label="Category" style="color:#475569;">
-                ${escapeHTML(row.category || "-")}
-              </div>
-
-              <div data-label="Borrowed" style="color:#475569;">
-                📅 ${escapeHTML(row.borrowDate || "-")}
-              </div>
-
-              <div data-label="Due" style="color:#475569;">
-                📅 ${escapeHTML(row.dueDate || "-")}
-              </div>
-
-              <div data-label="Status / Action">
-                <span class="rasm-library-status-pill" style="${statusStyle}">
-                  ${isLost ? "❌ Lost" : "📚 Borrowed"}
-                </span>
-                <div style="margin-top:7px;">
-                  ${
-                    isLost
-                    ? `<button type="button"
-                         class="rasm-library-accountability-btn"
-                         data-book-id="${escapeHTML(row.bookId)}"
-                         data-book-number="${escapeHTML(row.bookNumber)}"
-                         style="border:0;border-radius:8px;padding:7px 10px;background:#7c2d12;color:#fff;font-weight:800;cursor:pointer;">
-                         📕 Accountability
-                       </button>`
-                    : `<button type="button"
-                         class="rasm-library-return-one"
-                         data-book-id="${escapeHTML(row.bookId)}"
-                         data-book-number="${escapeHTML(row.bookNumber)}"
-                         style="border:0;border-radius:8px;padding:7px 10px;background:#16a34a;color:#fff;font-weight:800;cursor:pointer;">
-                         ↩️ Return
-                       </button>`
-                  }
+            <article class="rasm-return-book">
+              <div class="rasm-return-book-top">
+                <div style="min-width:0">
+                  <div class="rasm-return-book-title">📕 ${escapeHTML(row.bookTitle)}</div>
+                  <div class="rasm-return-book-sub">${row.isbn ? `ISBN: ${escapeHTML(row.isbn)}` : "ISBN: Not recorded"}</div>
                 </div>
+                <span class="rasm-return-status ${statusClass}">${statusLabel}</span>
               </div>
-            </div>`;
+              <div class="rasm-return-book-grid">
+                <div class="rasm-return-book-field"><small>Copy / accession no.</small><strong>${escapeHTML(row.bookNumber || "Not recorded")}</strong></div>
+                <div class="rasm-return-book-field"><small>Subject / category</small><strong>${escapeHTML(row.category || "Not recorded")}</strong></div>
+                <div class="rasm-return-book-field"><small>Date borrowed</small><strong>${escapeHTML(returnDateLabel(row.borrowDate))}</strong></div>
+                <div class="rasm-return-book-field"><small>Expected return</small><strong class="${dueClass}">${escapeHTML(returnDateLabel(row.dueDate))}</strong></div>
+              </div>
+              <div class="rasm-return-book-actions">
+                <label class="rasm-return-select-wrap">
+                  <input type="checkbox" class="rasm-library-return-select"
+                    data-return-id="${escapeHTML(rowId)}"${checked}
+                    ${isLost ? "disabled" : ""}
+                    style="width:16px;height:16px;margin:0;cursor:pointer;">
+                  ${isLost ? "Not eligible for normal return" : "Select for bulk return"}
+                </label>
+                ${action}
+              </div>
+            </article>`;
         });
 
-        html += `</div>`;
+        html += `</div></section>`;
       });
 
       container.innerHTML = html;
+
+      const updateBulkReturnButton = ()=>{
+        const count = (window.__rasmLibraryReturnSelected || new Set()).size;
+        const bulkButton = container.querySelector("#rasmReturnSelectedBooksBtn");
+        const countLabel = container.querySelector("#rasmReturnSelectedCount");
+        if(bulkButton){
+          bulkButton.disabled = count === 0;
+          bulkButton.textContent = `↩️ Return Selected Books (${count})`;
+        }
+        if(countLabel) countLabel.textContent = `${count} book(s) selected`;
+      };
+
+      const bulkReturnButton = container.querySelector("#rasmReturnSelectedBooksBtn");
+      if(bulkReturnButton){
+        bulkReturnButton.addEventListener("click", returnSelectedBookCopies);
+      }
 
       container.querySelectorAll(".rasm-library-return-select").forEach(cb=>{
         cb.addEventListener("change", ()=>{
@@ -147037,6 +146958,32 @@ if (!window.__rasmRecycleCheckboxEventsBound) {
           const id = cb.dataset.returnId;
           if(cb.checked) window.__rasmLibraryReturnSelected.add(id);
           else window.__rasmLibraryReturnSelected.delete(id);
+          updateBulkReturnButton();
+        });
+      });
+
+      container.querySelectorAll(".rasm-library-return-learner-select").forEach(learnerCb=>{
+        learnerCb.addEventListener("change", ()=>{
+          if(!window.__rasmLibraryReturnSelected) window.__rasmLibraryReturnSelected = new Set();
+          const learnerCard = learnerCb.closest(".rasm-library-return-card");
+          if(!learnerCard) return;
+          learnerCard.querySelectorAll(".rasm-library-return-select:not(:disabled)").forEach(bookCb=>{
+            const id = bookCb.dataset.returnId;
+            bookCb.checked = learnerCb.checked;
+            if(learnerCb.checked) window.__rasmLibraryReturnSelected.add(id);
+            else window.__rasmLibraryReturnSelected.delete(id);
+          });
+          updateBulkReturnButton();
+        });
+      });
+
+      container.querySelectorAll(".rasm-library-return-select:not(:disabled)").forEach(bookCb=>{
+        bookCb.addEventListener("change", ()=>{
+          const learnerCard = bookCb.closest(".rasm-library-return-card");
+          const learnerCb = learnerCard?.querySelector(".rasm-library-return-learner-select");
+          if(!learnerCb) return;
+          const bookChecks = [...learnerCard.querySelectorAll(".rasm-library-return-select:not(:disabled)")];
+          learnerCb.checked = bookChecks.length > 0 && bookChecks.every(item=>item.checked);
         });
       });
 
@@ -148573,34 +148520,84 @@ if (!window.__rasmRecycleCheckboxEventsBound) {
    * Re-populate the accountability filters without using year/grade to
    * eliminate historical learners.
    */
-  window.loadLostBooksAccountabilityFilters = function(){
+  window.loadLostBooksAccountabilityFilters = async function(){
     const yearEl = document.getElementById("lostBookYear");
     const gradeEl = document.getElementById("lostBookGrade");
     const learnerEl = document.getElementById("lostBookLearner");
     if(!yearEl || !gradeEl || !learnerEl) return;
 
+    const previousYear = clean(yearEl.value);
+    const previousGrade = clean(gradeEl.value);
+    let students = Array.isArray(window.allStudents)
+      ? window.allStudents.filter(Boolean).slice()
+      : [];
+
+    // The Library screen can open before the main Students module finishes
+    // loading. Fetch this school's learner records directly as a safe fallback.
+    if(!students.length){
+      try{
+        if(typeof fastGet === "function" && typeof schoolRef === "function"){
+          const snap = await fastGet(schoolRef("students"));
+          if(snap && snap.exists && snap.exists()){
+            const loaded = [];
+            snap.forEach(child => {
+              const value = child.val() || {};
+              loaded.push({ ...value, id: value.id || child.key });
+            });
+            students = loaded;
+          } else if(snap && typeof snap.val === "function"){
+            const raw = snap.val() || {};
+            students = Array.isArray(raw)
+              ? raw.filter(Boolean)
+              : Object.entries(raw).map(([key,value]) => ({ ...(value || {}), id: value?.id || key }));
+          }
+          if(students.length) window.allStudents = students;
+        }
+      }catch(error){
+        console.error("[Library] Could not load learners for Lost Books filters:", error);
+      }
+    }
+
     const currentYear = String(new Date().getFullYear());
     const years = new Set([currentYear]);
-
-    const grades = new Set(
-      (Array.isArray(window.allStudents) ? window.allStudents : [])
-        .map(s => clean(s?.grade || s?.class || s?.gradeName))
-        .filter(Boolean)
+    const gradeOf = student => clean(
+      student?.grade || student?.class || student?.gradeName ||
+      student?.gradeLevel || student?.className || student?.currentGrade
     );
+    const grades = new Set(students.map(gradeOf).filter(Boolean));
 
     yearEl.innerHTML =
       `<option value="">📅 Select Year</option>` +
       [...years].map(y => `<option value="${esc(y)}">${esc(y)}</option>`).join("");
+    yearEl.value = previousYear && years.has(previousYear) ? previousYear : currentYear;
 
     gradeEl.innerHTML =
       `<option value="">🎓 Select Grade</option>` +
       [...grades]
-        .sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))
+        .sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:"base"}))
         .map(g=>`<option value="${esc(g)}">${esc(g)}</option>`)
         .join("");
+    if(previousGrade && grades.has(previousGrade)) gradeEl.value = previousGrade;
 
+    // Keep historical learner selection available; grade is context for the
+    // clearance report and must not hide learners who borrowed in an older grade.
     window.loadLostBooksLearners();
+    if(learnerEl.options.length > 1) learnerEl.disabled = false;
   };
+
+  // Run when the page is ready and whenever the accountability panel is opened.
+  const bootLostBookFilters = () => {
+    window.loadLostBooksAccountabilityFilters?.();
+  };
+  if(document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", bootLostBookFilters, { once:true });
+  } else {
+    setTimeout(bootLostBookFilters, 250);
+  }
+  document.addEventListener("click", event => {
+    const trigger = event.target?.closest?.('[onclick*="Circulation"], [data-section*="circulation"], [data-target*="circulation"]');
+    if(trigger) setTimeout(bootLostBookFilters, 300);
+  });
 
   /*
    * One action: CHECK & CLEAR LEARNER.
@@ -151965,71 +151962,166 @@ ${headerHtml}
   console.log('✅ RASM 360 — Parent results phone-to-learner lookup and role-based Previous/Next visibility enabled.');
 })();
 
-/* RASM 360 — Populate learning-content and assignment grade selectors from registered learners. */
+/* RASM 360 — Reliable grade loading for Learning Content and Assignments.
+   Uses the canonical, school-scoped learner roster and refreshes after the
+   initial Firebase learner sync and whenever either publisher is opened. */
 (function(){
   'use strict';
-  const ids = ['courseGrade','assignmentGrade'];
-  const esc = value => String(value == null ? '' : value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  if (window.__RASM_LEARNING_GRADES_V2__) return;
+  window.__RASM_LEARNING_GRADES_V2__ = true;
+
+  const SELECTORS = [
+    { id: 'courseGrade', placeholder: 'Select Grade' },
+    { id: 'assignmentGrade', placeholder: 'Select Target Grade' }
+  ];
+
+  const esc = value => String(value == null ? '' : value)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+  function activeSchoolId(){
+    return String(window.schoolId || window.currentSchoolId ||
+      sessionStorage.getItem('schoolId') || localStorage.getItem('schoolId') ||
+      localStorage.getItem('currentSchoolId') || '').trim();
+  }
+
+  function unwrapGrade(value){
+    if (value == null) return '';
+    if (typeof value === 'object') {
+      value = value.name ?? value.label ?? value.title ?? value.value ?? value.gradeName ?? '';
+    }
+    return String(value == null ? '' : value).trim();
+  }
+
   function learnerRows(){
-    let source = window.allStudents;
+    const sid = activeSchoolId();
+    let source = null;
+
+    // Prefer the official roster accessor, which verifies the active school.
+    if (sid && typeof window.rasmGetLoadedStudentsForSchool === 'function') {
+      source = window.rasmGetLoadedStudentsForSchool(sid);
+    }
+    if (!Array.isArray(source)) source = window.allStudents;
     if (!Array.isArray(source) && typeof allStudents !== 'undefined') source = allStudents;
     if (!Array.isArray(source)) source = window.registeredLearners || window.students || [];
-    if (Array.isArray(source)) return source.filter(Boolean);
-    if (source && typeof source === 'object') return Object.values(source).filter(Boolean);
+
+    if (Array.isArray(source)) return source.filter(x => x && typeof x === 'object');
+    if (source && typeof source === 'object') {
+      return Object.entries(source).map(([id, row]) =>
+        row && typeof row === 'object' ? ({ id: row.id || id, ...row }) : null
+      ).filter(Boolean);
+    }
     return [];
   }
+
   function gradeOf(student){
     if (!student || typeof student !== 'object') return '';
-    return String(student.grade ?? student.gradeName ?? student.gradeLevel ?? student.grade_level ?? student.className ?? student.class ?? '').trim();
+    const candidates = [
+      student.grade, student.gradeName, student.gradeLevel, student.grade_level,
+      student.className, student.class, student.currentGrade, student.currentClass,
+      student.admissionGrade, student.form, student.streamGrade,
+      student.academicDetails && (student.academicDetails.grade || student.academicDetails.class),
+      student.studentDetails && (student.studentDetails.grade || student.studentDetails.class)
+    ];
+    for (const candidate of candidates) {
+      const grade = unwrapGrade(candidate);
+      if (grade) return grade;
+    }
+    return '';
   }
+
   function gradesFromLearners(){
-    const grades = learnerRows().map(gradeOf).filter(Boolean);
-    return [...new Set(grades)].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'}));
+    const rows = learnerRows();
+    const grades = rows.map(gradeOf).filter(Boolean);
+    return [...new Set(grades)].sort((a,b) =>
+      a.localeCompare(b, undefined, { numeric:true, sensitivity:'base' })
+    );
   }
+
   function refresh(){
     const grades = gradesFromLearners();
-    ids.forEach(id=>{
+    SELECTORS.forEach(({id, placeholder}) => {
       const select = document.getElementById(id);
       if (!select) return;
+
       const previous = String(select.value || '').trim();
-      const placeholder = id === 'assignmentGrade' ? 'Select Target Grade' : 'Select Grade';
-      select.innerHTML = '<option value="">' + placeholder + '</option>' + grades.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
+      const currentOptions = Array.from(select.options || [])
+        .filter(option => option.value)
+        .map(option => ({ value: option.value, label: option.textContent || option.value }));
+
+      // Do not wipe a valid list while the Firebase roster is still syncing.
+      if (!grades.length) {
+        if (window.__RASM_STUDENTS_READY === true &&
+            String(window.__RASM_STUDENTS_LOADED_SCHOOL_ID || '') === activeSchoolId()) {
+          select.innerHTML = '<option value="">' + placeholder + '</option>';
+          select.dataset.rasmGradesSource = 'no-graded-learners';
+        }
+        return;
+      }
+
+      select.innerHTML = '<option value="">' + placeholder + '</option>' +
+        grades.map(g => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
+
       if (grades.includes(previous)) select.value = previous;
-      select.dataset.rasmGradesSource = 'registered-learners';
+      select.dataset.rasmGradesSource = 'school-learner-roster';
+      select.dataset.rasmGradesCount = String(grades.length);
     });
+    return grades;
   }
+
   window.refreshRasmLearningGradeOptions = refresh;
-  // Run after learner loading and when the learning-content section is opened.
-  const oldLoadGrades = window.loadGradesFromStudents;
-  if (typeof oldLoadGrades === 'function' && !oldLoadGrades.__rasmLearningGradeRefresh) {
-    const wrapped = function(){
-      const result = oldLoadGrades.apply(this, arguments);
-      Promise.resolve(result).finally(refresh);
-      return result;
+
+  // The learner loader's first-load promise resolves after its initial
+  // Firebase child stream has been committed. Refresh again at that point.
+  const originalLoadStudents = window.loadStudents;
+  if (typeof originalLoadStudents === 'function' && !originalLoadStudents.__rasmLearningGradeBridge) {
+    const bridgedLoadStudents = function(){
+      const result = originalLoadStudents.apply(this, arguments);
+      return Promise.resolve(result).then(value => {
+        refresh();
+        return value;
+      }, error => {
+        console.warn('Learning-content grade refresh: learner load failed.', error);
+        throw error;
+      });
     };
-    wrapped.__rasmLearningGradeRefresh = true;
-    window.loadGradesFromStudents = wrapped;
+    bridgedLoadStudents.__rasmLearningGradeBridge = true;
+    window.loadStudents = bridgedLoadStudents;
   }
-  const oldShow = window.show;
-  if (typeof oldShow === 'function' && !oldShow.__rasmLearningGradeRefresh) {
-    const wrappedShow = function(){
-      const result = oldShow.apply(this, arguments);
-      setTimeout(refresh, 0);
-      return result;
-    };
-    wrappedShow.__rasmLearningGradeRefresh = true;
-    window.show = wrappedShow;
+
+  // Refresh after the publisher panels are opened (the roster may have loaded
+  // after the page's first render or after a school/account switch).
+  function refreshAfterOpen(){
+    const grades = refresh();
+    if (grades.length) return;
+    if (window.__RASM_LOGIN_COMPLETE === true && typeof window.loadStudents === 'function') {
+      Promise.resolve(window.loadStudents()).then(refresh).catch(error =>
+        console.warn('Could not load grades for learning content/assignments:', error)
+      );
+    }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh, {once:true});
-  else refresh();
-  window.addEventListener('load', refresh, {once:true});
-  // Firebase learner data can arrive after the login screen is first rendered.
+
+  ['courseCreatorToggleBtn','publishAssignmentToggleBtn'].forEach(id => {
+    const button = document.getElementById(id);
+    if (button) button.addEventListener('click', () => setTimeout(refreshAfterOpen, 0));
+  });
+
+  // Re-run when the main application finishes its initial learner sync.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', refreshAfterOpen, { once:true });
+  } else {
+    refreshAfterOpen();
+  }
+  window.addEventListener('load', refreshAfterOpen, { once:true });
+
+  // Bounded retry accommodates delayed authentication / Firebase startup,
+  // without a permanent polling loop.
   let attempts = 0;
-  const waitForLearners = () => {
-    refresh();
-    if (!gradesFromLearners().length && attempts++ < 40) setTimeout(waitForLearners, 500);
+  const retry = () => {
+    if (refresh().length || attempts++ >= 60) return;
+    setTimeout(retry, 500);
   };
-  waitForLearners();
+  retry();
 })();
 </script>
 
@@ -154843,7 +154935,7 @@ if(window.__RASM360_ICT_REBUILT_V1)return;window.__RASM360_ICT_REBUILT_V1=true;
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tabs={dashboard:'Dashboard',equipment:'ICT Equipment',staff:'ICT Staff',repairs:'Repairs & Maintenance',network:'Network & Internet',digital:'Digital Learning',inventory:'ICT Inventory',reports:'Reports'};
 const schemas={
-equipment:[['assetId','Asset ID / tag','text',true],['name','Device name','text',true],['category','Category','select',true,'Computer|Printer|Projector|Tablet|Router|Switch|Access Point|UPS|Server|Other'],['brand','Brand','text'],['model','Model','text'],['serialNumber','Serial number','text'],['quantity','Quantity','number'],['purchaseDate','Purchase date','date'],['purchaseCost','Purchase cost (KES)','number'],['warrantyExpiry','Warranty expiry','date'],['location','Current location','text'],['assignedStaff','Assigned staff member','text'],['condition','Condition','select',true,'Working|Faulty|Under Repair|Written Off'],['remarks','Remarks','textarea']],
+equipment:[['assetId','Asset ID / tag','text',true],['name','Device name','text',true],['category','Category','select',true,'Computer|Printer|Projector|Tablet|Router|Switch|Access Point|UPS|Server|Other'],['brand','Brand','text'],['model','Model','text'],['serialNumber','Serial number','text'],['quantity','Available quantity','number'],['purchaseDate','Purchase date','date'],['purchaseCost','Purchase cost (KES)','number'],['warrantyExpiry','Warranty expiry','date'],['location','Current location','text'],['assignedStaff','Assigned staff member','text'],['condition','Condition','select',true,'Working|Faulty|Under Repair|Written Off'],['remarks','Remarks','textarea']],
 staff:[['name','Full name','text',true],['roleTitle','Role / designation','select',true,'ICT Officer|ICT Technician|ICT Teacher|Network Administrator|Lab Assistant|Other'],['phone','Phone number','tel'],['email','Email','email'],['responsibilities','Responsibilities','textarea'],['status','Status','select',true,'Active|On Leave|Inactive']],
 repairs:[['assetId','Asset ID / device','text',true],['fault','Fault description','textarea',true],['reportedDate','Date reported','date',true],['assignedTechnician','Assigned technician','text'],['priority','Priority','select',true,'Low|Normal|High|Urgent'],['status','Repair status','select',true,'Open|In Progress|Awaiting Parts|Resolved|Closed'],['repairCost','Repair cost (KES)','number'],['completedDate','Completion date','date'],['serviceProvider','Service provider','text'],['serviceHistory','Service / maintenance notes','textarea']],
 network:[['name','Network/device name','text',true],['type','Type','select',true,'Wi-Fi|Router|Switch|Access Point|Internet Service|LAN|Firewall|Other'],['location','Location','text'],['provider','ISP / supplier','text'],['deviceModel','Model / serial / service ID','text'],['ssid','Wi-Fi SSID (do not enter passwords)','text'],['status','Status','select',true,'Online|Offline|Intermittent|Under Maintenance|Resolved'],['issue','Connectivity issue / notes','textarea'],['lastChecked','Last checked date','date']],
@@ -155283,6 +155375,19 @@ window.loadICT=async function(){if(window.__RASM_LOGIN_COMPLETE!==true){if(windo
       return;
     }
 
+    // SweetAlert2 makes the application shell (#app) aria-hidden while its
+    // modal is open. The launcher lives inside that shell, so release its
+    // keyboard focus BEFORE opening the modal to avoid an aria-hidden
+    // ancestor retaining the focused launcher button.
+    try {
+      if (toggle && typeof toggle.blur === 'function') toggle.blur();
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== document.documentElement &&
+          typeof active.blur === 'function') active.blur();
+    } catch (focusError) {
+      console.warn('Could not release Main Menu launcher focus:', focusError);
+    }
+
     const html = renderMenuHtml();
     toggle.setAttribute('aria-expanded', 'true');
     swal.fire({
@@ -155336,7 +155441,20 @@ window.loadICT=async function(){if(window.__RASM_LOGIN_COMPLETE!==true){if(windo
           });
         }
       },
-      willClose: () => toggle.setAttribute('aria-expanded', 'false')
+      willClose: () => toggle.setAttribute('aria-expanded', 'false'),
+      didClose: () => {
+        // SweetAlert2 removes aria-hidden from #app as part of modal teardown.
+        // Wait one frame, then return keyboard focus to the launcher.
+        requestAnimationFrame(() => {
+          const app = document.getElementById('app');
+          const appIsHidden = app && (
+            app.getAttribute('aria-hidden') === 'true' || app.inert === true
+          );
+          if (toggle && toggle.isConnected && !appIsHidden) {
+            try { toggle.focus({ preventScroll: true }); } catch (_) {}
+          }
+        });
+      }
     });
   };
 
@@ -155745,5 +155863,569 @@ const rasmSmDb = getDatabase(getApp());
 })();
 </script>
 
+
+<script id="rasm360-whole-school-exam-analysis-launcher-final">
+(function () {
+  'use strict';
+  if (window.__RASM360_WHOLE_SCHOOL_ANALYSIS_LAUNCHER_V2__) return;
+  window.__RASM360_WHOLE_SCHOOL_ANALYSIS_LAUNCHER_V2__ = true;
+
+  let launching = false;
+
+  function releaseFocus() {
+    try {
+      const active = document.activeElement;
+      if (active && active !== document.body && typeof active.blur === 'function') active.blur();
+    } catch (_) {}
+  }
+
+  function nextPaint() {
+    return new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+  }
+
+  async function launch(event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+    }
+    if (launching) return;
+    launching = true;
+
+    try {
+      releaseFocus();
+
+      // Close only the Exams Management picker. Do not leave focus inside a
+      // dialog while SweetAlert marks that dialog aria-hidden.
+      try {
+        if (window.Swal && typeof window.Swal.close === 'function' &&
+            (!window.Swal.isVisible || window.Swal.isVisible())) {
+          window.Swal.close();
+        }
+      } catch (closeError) {
+        console.warn('Exam picker close warning:', closeError);
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 180));
+      await nextPaint();
+
+      let section = document.getElementById('examAnalysisSection');
+      const hasReportArea = section && section.querySelector('#rasmSeparateReports');
+
+      if (!hasReportArea) {
+        if (typeof window.buildRasmSeparateExamAnalysisSection === 'function') {
+          section = window.buildRasmSeparateExamAnalysisSection();
+        }
+      }
+
+      if (!section) section = document.getElementById('examAnalysisSection');
+
+      if (!section) {
+        const host = document.querySelector('.main') || document.querySelector('main');
+        if (!host) throw new Error('RASM 360 main content area was not found.');
+        section = document.createElement('section');
+        section.id = 'examAnalysisSection';
+        section.innerHTML =
+          '<div class="rasm-separate-shell">' +
+            '<div class="rasm-analysis-head"><h2>Whole-School Examination Analysis</h2>' +
+            '<p>Examination performance across the school.</p></div>' +
+            '<div id="rasmSeparateStatus" role="status" aria-live="polite">Opening analysis…</div>' +
+            '<div id="rasmSeparateReports"></div>' +
+          '</div>';
+        host.appendChild(section);
+      }
+
+      // Hide only sibling content panels; keep navigation/sidebar elements intact.
+      const host = section.parentElement;
+      if (host) {
+        Array.from(host.children).forEach(child => {
+          if (child !== section && child.matches &&
+              (child.matches('section') || child.classList.contains('content-section'))) {
+            child.style.display = 'none';
+          }
+        });
+      }
+
+      section.hidden = false;
+      section.style.display = 'block';
+      section.setAttribute('aria-live', 'polite');
+      if (!section.hasAttribute('tabindex')) section.setAttribute('tabindex', '-1');
+
+      window.__activeSection = 'examAnalysisSection';
+      window.currentSection = 'examAnalysisSection';
+
+      if (typeof window.show === 'function') {
+        try { window.show('examAnalysisSection'); } catch (showError) {
+          console.warn('RASM 360 show() navigation fallback:', showError);
+        }
+      }
+
+      section.hidden = false;
+      section.style.display = 'block';
+      releaseFocus();
+      try { section.focus({ preventScroll: true }); } catch (_) {}
+      try { section.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (_) {}
+
+      const status = document.getElementById('rasmSeparateStatus') ||
+                     document.getElementById('rasmAnalysisStatus');
+      if (status) status.textContent = 'Preparing whole-school examination analysis…';
+
+      await nextPaint();
+
+      if (typeof window.runRasmSeparateExamAnalysis === 'function') {
+        await window.runRasmSeparateExamAnalysis();
+      } else if (typeof window.openRasmDynamicExamAnalysis === 'function') {
+        await window.openRasmDynamicExamAnalysis();
+      } else {
+        throw new Error('The whole-school analysis module did not load. Check the first JavaScript error in the console.');
+      }
+
+      section = document.getElementById('examAnalysisSection') || section;
+      section.hidden = false;
+      section.style.display = 'block';
+    } catch (error) {
+      console.error('RASM360_WHOLE_SCHOOL_EXAM_ANALYSIS_LAUNCH_FAILED:', error);
+      const status = document.getElementById('rasmSeparateStatus') ||
+                     document.getElementById('rasmAnalysisStatus');
+      if (status) {
+        status.textContent = 'Exam analysis could not open: ' +
+          (error && error.message ? error.message : String(error));
+      } else if (window.Swal && typeof window.Swal.fire === 'function') {
+        try {
+          await window.Swal.fire({
+            icon: 'error',
+            title: 'Exam Analysis Could Not Open',
+            text: error && error.message ? error.message : String(error)
+          });
+        } catch (_) {}
+      }
+    } finally {
+      launching = false;
+    }
+  }
+
+  window.handleExamAnalysisMenuClick = launch;
+  window.openWholeSchoolExamAnalysis = launch;
+
+  // Capture-phase delegation is required because the Exams picker is created
+  // dynamically and its old inline handler was being overwritten elsewhere.
+  document.addEventListener('click', function (event) {
+    const button = event.target && event.target.closest
+      ? event.target.closest('#modalExamAnalysisButton, #menuExamAnalysis')
+      : null;
+    if (!button) return;
+    launch(event);
+  }, true);
+})();
+</script>
+
 </body>
 </html>
+
+
+<!-- FINAL LOST BOOKS GRADE POPULATION FIX -->
+<script>
+(function () {
+  "use strict";
+
+  const byId = id => document.getElementById(id);
+  const clean = value => String(value == null ? "" : value).trim();
+  const esc = value => clean(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+
+  function schoolKey() {
+    try {
+      return clean(window.schoolId || window.currentSchoolId ||
+        (window.localStorage && localStorage.getItem("schoolId")));
+    } catch (_) {
+      return clean(window.schoolId || window.currentSchoolId);
+    }
+  }
+
+  function normalizeStudents(raw) {
+    const out = [];
+    if (Array.isArray(raw)) {
+      raw.forEach((value, index) => {
+        if (value && typeof value === "object") out.push({ ...value, id: value.id || value.studentId || String(index) });
+      });
+    } else if (raw && typeof raw === "object") {
+      Object.entries(raw).forEach(([key, value]) => {
+        if (value && typeof value === "object") out.push({ ...value, id: value.id || value.studentId || key });
+      });
+    }
+    return out;
+  }
+
+  function studentGrade(student) {
+    return clean(student && (
+      student.grade || student.class || student.gradeName ||
+      student.gradeLevel || student.className || student.currentGrade ||
+      student.streamGrade || student.form
+    ));
+  }
+
+  function studentName(student) {
+    return clean(student && (
+      student.name || student.fullName || student.studentName ||
+      student.studentFullName || student.learnerName
+    )) || "Learner";
+  }
+
+  function studentId(student, key) {
+    return clean(student && (
+      student.id || student.studentId || student.learnerId ||
+      student.admissionNo || student.admissionNumber ||
+      student.admission || student.admNo || student.adm
+    )) || clean(key);
+  }
+
+  async function fetchSchoolStudents() {
+    let fetched = [];
+    const sid = schoolKey();
+
+    // Prefer the application's school-isolated helper.
+    try {
+      if (typeof window.fastGet === "function" && typeof window.schoolRef === "function") {
+        const snap = await window.fastGet(window.schoolRef("students"));
+        if (snap) {
+          if (typeof snap.forEach === "function" && typeof snap.exists === "function" && snap.exists()) {
+            snap.forEach(child => {
+              const value = child.val();
+              if (value && typeof value === "object") fetched.push({ ...value, id: value.id || child.key });
+            });
+          } else if (typeof snap.val === "function") {
+            fetched = normalizeStudents(snap.val());
+          }
+        }
+      }
+    } catch (error) {
+      console.warn("[Lost Books] schoolRef students read failed; trying safe fallback.", error);
+    }
+
+    // Firebase fallback for builds where fastGet/schoolRef are not exposed globally.
+    if (!fetched.length && sid && window.db && typeof window.ref === "function" &&
+        typeof window.get === "function") {
+      try {
+        const snap = await window.get(window.ref(window.db, "schools/" + sid + "/students"));
+        if (snap && snap.exists()) fetched = normalizeStudents(snap.val());
+      } catch (error) {
+        console.error("[Lost Books] Could not read school learners:", error);
+      }
+    }
+    return fetched;
+  }
+
+  async function getStudents() {
+    const cached = normalizeStudents(window.allStudents);
+    // Always refresh from the school's student node. A non-empty but stale/partial
+    // allStudents array must not prevent this filter from obtaining grade records.
+    const fresh = await fetchSchoolStudents();
+    const merged = new Map();
+    cached.concat(fresh).forEach((student, index) => {
+      const id = studentId(student, String(index));
+      const prior = merged.get(id) || {};
+      merged.set(id, { ...prior, ...student, id });
+    });
+    const students = [...merged.values()];
+    if (students.length) window.allStudents = students;
+    return students;
+  }
+
+  window.loadLostBooksLearners = async function () {
+    const gradeEl = byId("lostBookGrade");
+    const learnerEl = byId("lostBookLearner");
+    if (!learnerEl) return;
+
+    const grade = clean(gradeEl && gradeEl.value).toLowerCase();
+    const previous = clean(learnerEl.value);
+    const students = await getStudents();
+    const filtered = students.filter(student => !grade || studentGrade(student).toLowerCase() === grade);
+
+    filtered.sort((a, b) => studentName(a).localeCompare(studentName(b), undefined, {
+      numeric: true, sensitivity: "base"
+    }));
+
+    learnerEl.innerHTML = '<option value="">👨‍🎓 Select Learner</option>' +
+      filtered.map(student => {
+        const id = studentId(student);
+        return id ? `<option value="${esc(id)}">${esc(studentName(student))}</option>` : "";
+      }).join("");
+
+    if (previous && [...learnerEl.options].some(option => option.value === previous)) {
+      learnerEl.value = previous;
+    }
+    learnerEl.disabled = filtered.length === 0;
+  };
+
+  window.loadLostBooksAccountabilityFilters = async function () {
+    const yearEl = byId("lostBookYear");
+    const gradeEl = byId("lostBookGrade");
+    const learnerEl = byId("lostBookLearner");
+    if (!yearEl || !gradeEl || !learnerEl) return;
+
+    const previousYear = clean(yearEl.value);
+    const previousGrade = clean(gradeEl.value);
+    const students = await getStudents();
+    const now = new Date().getFullYear();
+    const years = [String(now - 1), String(now), String(now + 1)];
+    const grades = [...new Set(students.map(studentGrade).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+
+    yearEl.innerHTML = '<option value="">📅 Select Year</option>' +
+      years.map(year => `<option value="${esc(year)}">${esc(year)}</option>`).join("");
+    yearEl.value = years.includes(previousYear) ? previousYear : String(now);
+
+    gradeEl.innerHTML = '<option value="">🎓 Select Grade</option>' +
+      grades.map(grade => `<option value="${esc(grade)}">${esc(grade)}</option>`).join("");
+    if (grades.includes(previousGrade)) gradeEl.value = previousGrade;
+
+    learnerEl.innerHTML = '<option value="">👨‍🎓 Select Learner</option>';
+    learnerEl.disabled = true;
+
+    if (gradeEl.value) await window.loadLostBooksLearners();
+
+    if (!grades.length) {
+      console.warn("[Lost Books] No grade values found. Check school students records and grade field names.", {
+        schoolId: schoolKey(), studentCount: students.length
+      });
+    }
+  };
+
+  // One delegated handler survives section re-rendering and replaces earlier duplicate listeners.
+  document.addEventListener("change", function (event) {
+    if (event.target && event.target.id === "lostBookGrade") {
+      window.loadLostBooksLearners().catch(error =>
+        console.error("[Lost Books] Learner dropdown refresh failed:", error));
+    }
+  });
+
+  // Re-run after the Library section becomes visible, not only at page startup.
+  let lastRun = 0;
+  function refresh() {
+    const panel = byId("lostBooksAccountability");
+    if (!panel) return;
+    const visible = panel.getClientRects().length > 0 &&
+      getComputedStyle(panel).display !== "none";
+    if (!visible || Date.now() - lastRun < 300) return;
+    lastRun = Date.now();
+    window.loadLostBooksAccountabilityFilters().catch(error =>
+      console.error("[Lost Books] Filter initialization failed:", error));
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", refresh, { once: true });
+  } else {
+    setTimeout(refresh, 350);
+  }
+  // Do not reinitialize filters when the user interacts with the year, grade,
+  // learner dropdowns, or buttons inside this panel. Reinitializing here was
+  // replacing the options during selection and clearing the user's choices.
+  document.addEventListener("click", function (event) {
+    if (event.target && event.target.closest && event.target.closest("#lostBooksAccountability")) return;
+    setTimeout(refresh, 250);
+  });
+})();
+</script>
+
+
+<!-- ================= RASM 360 ICT EQUIPMENT BORROWING & RETURNS ================= -->
+<style id="rasm360ICTBorrowStyles">
+#ictBorrowPanel{display:none}
+#ictBorrowPanel .ib-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:15px;margin:0 0 13px}
+#ictBorrowPanel .ib-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:11px;align-items:end}
+#ictBorrowPanel label{display:block;font-size:12px;font-weight:750;margin:0 0 5px;color:#334155}
+#ictBorrowPanel input,#ictBorrowPanel select,#ictBorrowPanel textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;min-width:0}
+#ictBorrowPanel .ib-btn{border:0;border-radius:8px;padding:10px 13px;font-weight:750;cursor:pointer;background:#2563eb;color:#fff}
+#ictBorrowPanel .ib-btn.green{background:#15803d}#ictBorrowPanel .ib-btn.light{background:#e2e8f0;color:#0f172a}
+#ictBorrowPanel .ib-tablewrap{overflow:auto;border:1px solid #e2e8f0;border-radius:9px}
+#ictBorrowPanel table{width:100%;min-width:850px;border-collapse:collapse;font-size:13px}
+#ictBorrowPanel th,#ictBorrowPanel td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+#ictBorrowPanel th{background:#f1f5f9}
+#ictBorrowPanel .ib-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:13px}
+#ictBorrowPanel .ib-stat{padding:13px;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+#ictBorrowPanel .ib-stat strong{display:block;font-size:23px;margin-top:5px}
+#ictBorrowPanel .ib-muted{font-size:12px;color:#64748b}
+#ictBorrowPanel .ib-actions{display:flex;gap:6px;flex-wrap:wrap}
+#ictBorrowPanel .ib-status{padding:9px 11px;border-radius:8px;margin-bottom:12px;display:none;font-size:13px}
+@media(max-width:620px){#ictBorrowPanel .ib-grid{grid-template-columns:1fr}}
+</style>
+<script id="rasm360ICTBorrowLogic">
+(function(){
+'use strict';
+if(window.__RASM360_ICT_BORROW_V1)return;
+window.__RASM360_ICT_BORROW_V1=true;
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const txt=v=>String(v??'').trim();
+const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0;};
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const sid=()=>txt(window.schoolId||window.currentSchoolId||localStorage.getItem('schoolId')||sessionStorage.getItem('schoolId')||'');
+const base=()=>{if(!sid())throw new Error('School session is missing. Please sign in again.');return `schools/${sid()}/ictManagement`;};
+const refFor=p=>{if(typeof window.rasmRef==='function')return window.rasmRef(p);if(typeof window.ref==='function')return window.ref(p);throw new Error('Firebase reference helper is unavailable.');};
+const getter=async p=>{const fn=window.fastGet||window.rasmGet;if(typeof fn!=='function')throw new Error('Firebase read helper is unavailable.');const s=await fn(refFor(p));return s&&typeof s.val==='function'?(s.exists?.()?s.val():{}):(s||{});};
+const transaction=()=>window.rasmRunTransaction||window.runTransaction;
+const actor=()=>txt(window.currentUser?.displayName||window.currentUser?.name||window.currentUser?.email||window.userUid||localStorage.getItem('username')||'ICT Officer');
+const key=()=>`ib_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,9)}`;
+const rows=o=>o&&typeof o==='object'?Object.entries(o).filter(([,v])=>v&&typeof v==='object').map(([k,v])=>({...v,id:String(v.id||k)})):[];
+let equipment=[],borrowings=[],borrowers={Student:[],Teacher:[],'Support Staff':[]},loading=false;
+const canManage=()=>/admin|principal|head.?teacher|school.?admin|ict|technician|director|super.?admin/i.test(String(window.currentUserRole||window.userRole||window.currentUser?.role||localStorage.getItem('userRole')||localStorage.getItem('role')||''));
+function panel(){
+  let p=$('ictBorrowPanel');if(p)return p;
+  p=document.createElement('section');p.id='ictBorrowPanel';p.className='ict-new-panel';
+  p.innerHTML=`
+    <div class="ib-status" id="ibStatus" role="status" aria-live="polite"></div>
+    <div class="ib-stats" id="ibStats"></div>
+    <div class="ib-card">
+      <h3 style="margin:0 0 5px">➕ Record Equipment Borrowing</h3>
+      <p class="ib-muted" style="margin:0 0 13px">Issue available ICT equipment to a registered teacher, student or support staff member. Available stock is reduced only after Firebase confirms the transaction.</p>
+      <form id="ibBorrowForm">
+        <div class="ib-grid">
+          <div><label for="ibEquipment">ICT equipment</label><select id="ibEquipment" required><option value="">Select equipment</option></select></div>
+          <div><label for="ibBorrowerType">Borrower category</label><select id="ibBorrowerType" required><option value="Student">Student</option><option value="Teacher">Teacher</option><option value="Support Staff">Support Staff</option></select></div>
+          <div><label for="ibBorrower">Borrower</label><select id="ibBorrower" required><option value="">Select borrower</option></select></div>
+          <div><label for="ibQty">Quantity to borrow</label><input id="ibQty" type="number" min="1" step="1" value="1" required></div>
+          <div><label for="ibBorrowDate">Borrowing date</label><input id="ibBorrowDate" type="date" required></div>
+          <div><label for="ibDueDate">Expected return date</label><input id="ibDueDate" type="date"></div>
+          <div style="grid-column:1/-1"><label for="ibPurpose">Purpose / notes</label><textarea id="ibPurpose" rows="2" placeholder="Classroom use, lesson, office use…"></textarea></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="ib-btn green" id="ibBorrowSubmit" type="submit">Confirm borrowing &amp; deduct stock</button></div>
+      </form>
+    </div>
+    <div class="ib-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h3 style="margin:0 0 4px">📤 Currently Borrowed Equipment</h3><div class="ib-muted">Record returns here. Partial returns are supported.</div></div><button type="button" class="ib-btn light" id="ibRefresh">↻ Refresh</button></div>
+      <div class="ib-tablewrap" style="margin-top:12px"><table><thead><tr><th>Equipment</th><th>Borrower</th><th>Borrowed</th><th>Returned</th><th>Outstanding</th><th>Borrowed on</th><th>Due date</th><th>Action</th></tr></thead><tbody id="ibOpenRows"><tr><td colspan="8">Loading records…</td></tr></tbody></table></div>
+    </div>
+    <div class="ib-card">
+      <h3 style="margin:0 0 5px">📚 Borrowing &amp; Return History</h3><div class="ib-muted" style="margin-bottom:10px">Completed and active transactions are retained for accountability.</div>
+      <div class="ib-grid" style="margin-bottom:10px"><div><label for="ibHistorySearch">Search history</label><input id="ibHistorySearch" type="search" placeholder="Equipment, borrower, category…"></div><div><label for="ibHistoryStatus">Status</label><select id="ibHistoryStatus"><option value="">All records</option><option value="Borrowed">Borrowed</option><option value="Partially Returned">Partially returned</option><option value="Returned">Returned</option></select></div></div>
+      <div class="ib-tablewrap"><table><thead><tr><th>Equipment</th><th>Borrower</th><th>Category</th><th>Qty borrowed</th><th>Qty returned</th><th>Status</th><th>Borrowed on</th><th>Last return</th><th>Recorded by</th></tr></thead><tbody id="ibHistoryRows"><tr><td colspan="9">Loading records…</td></tr></tbody></table></div>
+    </div>`;
+  $('ict')?.appendChild(p);return p;
+}
+function message(m,type='info'){const e=$('ibStatus');if(!e)return;e.textContent=m;e.style.display=m?'block':'none';e.style.background=type==='error'?'#fee2e2':type==='success'?'#dcfce7':'#eff6ff';e.style.color=type==='error'?'#991b1b':type==='success'?'#166534':'#1d4ed8';}
+function personName(x){return txt(x.name||x.fullName||x.displayName||x.studentName||x.teacherName||x.staffName||[x.firstName,x.middleName,x.lastName].filter(Boolean).join(' ')||x.email||x.id);}
+function personNumber(x){return txt(x.admissionNo||x.admissionNumber||x.staffNo||x.employeeNo||x.registrationNo||x.phone||'');}
+async function loadBorrowers(){
+  const root=`schools/${sid()}`;
+  const [s,t,ss]=await Promise.all([getter(root+'/students'),getter(root+'/teachers'),getter(root+'/supportStaff')]);
+  borrowers.Student=rows(s).filter(x=>x.status!=='Deleted'&&x.archived!==true).map(x=>({...x,_label:personName(x),_number:personNumber(x)}));
+  borrowers.Teacher=rows(t).filter(x=>x.status!=='Deleted'&&x.archived!==true).map(x=>({...x,_label:personName(x),_number:personNumber(x)}));
+  borrowers['Support Staff']=rows(ss).filter(x=>x.status!=='Deleted'&&x.archived!==true).map(x=>({...x,_label:personName(x),_number:personNumber(x)}));
+}
+function fillBorrowers(){
+  const type=$('ibBorrowerType').value,list=borrowers[type]||[],sel=$('ibBorrower'),old=sel.value;
+  sel.innerHTML='<option value="">Select borrower</option>'+list.map(x=>`<option value="${esc(x.id)}">${esc(x._label)}${x._number?' · '+esc(x._number):''}</option>`).join('');
+  if(list.some(x=>x.id===old))sel.value=old;
+}
+function fillEquipment(){
+  const sel=$('ibEquipment'),old=sel.value;
+  sel.innerHTML='<option value="">Select equipment</option>'+equipment.filter(x=>!x.archived).map(x=>`<option value="${esc(x.id)}">${esc(x.assetId||x.name||x.id)} — ${esc(x.name||'')} (Available: ${Math.max(0,num(x.quantity))})</option>`).join('');
+  if(equipment.some(x=>x.id===old))sel.value=old;
+}
+function fmtDate(v){if(!v)return '—';const d=new Date(v);return Number.isNaN(d.getTime())?esc(v):esc(d.toLocaleDateString());}
+function statusTag(s){const c=s==='Returned'?'#dcfce7':s==='Partially Returned'?'#fef3c7':'#dbeafe';return `<span style="padding:3px 8px;border-radius:20px;background:${c};font-weight:750">${esc(s)}</span>`;}
+function render(){
+  const active=borrowings.filter(x=>num(x.quantityBorrowed)-num(x.quantityReturned)>0);
+  const outstanding=active.reduce((a,x)=>a+num(x.quantityBorrowed)-num(x.quantityReturned),0);
+  $('ibStats').innerHTML=[['Available equipment units',equipment.reduce((a,x)=>a+Math.max(0,num(x.quantity)),0)],['Active borrowing records',active.length],['Units currently borrowed',outstanding],['Completed returns',borrowings.filter(x=>x.status==='Returned').length]].map(([t,n])=>`<div class="ib-stat"><span class="ib-muted">${esc(t)}</span><strong>${n}</strong></div>`).join('');
+  $('ibOpenRows').innerHTML=active.length?active.map(x=>{const due=x.dueDate&&x.dueDate<today();return `<tr><td><b>${esc(x.equipmentName)}</b><br><span class="ib-muted">${esc(x.assetId||'')}</span></td><td>${esc(x.borrowerName)}<br><span class="ib-muted">${esc(x.borrowerType)} ${x.borrowerNumber?'· '+esc(x.borrowerNumber):''}</span></td><td>${num(x.quantityBorrowed)}</td><td>${num(x.quantityReturned)}</td><td><b>${num(x.quantityBorrowed)-num(x.quantityReturned)}</b></td><td>${fmtDate(x.borrowDate)}</td><td>${due?'<span style="color:#b91c1c;font-weight:800">Overdue · </span>':''}${fmtDate(x.dueDate)}</td><td><button class="ib-btn green" type="button" data-ib-return="${esc(x.id)}">Record return</button></td></tr>`}).join(''):'<tr><td colspan="8">No equipment is currently borrowed.</td></tr>';
+  const q=txt($('ibHistorySearch')?.value).toLowerCase(),st=txt($('ibHistoryStatus')?.value);
+  const history=borrowings.filter(x=>(!st||x.status===st)&&(!q||[x.equipmentName,x.assetId,x.borrowerName,x.borrowerType,x.purpose].join(' ').toLowerCase().includes(q))).sort((a,b)=>num(b.createdAt)-num(a.createdAt));
+  $('ibHistoryRows').innerHTML=history.length?history.map(x=>`<tr><td><b>${esc(x.equipmentName)}</b><br><span class="ib-muted">${esc(x.assetId||'')}</span></td><td>${esc(x.borrowerName)}</td><td>${esc(x.borrowerType)}</td><td>${num(x.quantityBorrowed)}</td><td>${num(x.quantityReturned)}</td><td>${statusTag(x.status)}</td><td>${fmtDate(x.borrowDate)}</td><td>${fmtDate(x.lastReturnedOn)}</td><td>${esc(x.borrowedBy||'—')}</td></tr>`).join(''):'<tr><td colspan="9">No matching borrowing history found.</td></tr>';
+  fillEquipment();
+}
+async function refresh(){
+  if(loading)return;loading=true;message('Loading ICT equipment, borrowers and borrowing history…');
+  try{if(!sid())throw new Error('School session is missing.');const root=base();const [eq,br]=await Promise.all([getter(root+'/equipment'),getter(root+'/equipmentBorrowings'),loadBorrowers()]);equipment=rows(eq);borrowings=rows(br);render();message('Equipment borrowing records are up to date.','success');setTimeout(()=>{if($('ibStatus')?.textContent==='Equipment borrowing records are up to date.')message('');},2600);}
+  catch(e){console.error('[RASM ICT borrowing]',e);message('Could not load borrowing records: '+(e.message||e),'error');}
+  finally{loading=false;}
+}
+async function atomicBorrow(recordId,eqId,qty,borrower,formData){
+  const tr=transaction();if(typeof tr!=='function')throw new Error('Atomic Firebase transactions are unavailable. No stock was changed.');
+  let failure='';
+  const result=await tr(refFor(base()),current=>{
+    failure='';const d=current&&typeof current==='object'?current:{};
+    d.equipment=d.equipment||{};d.equipmentBorrowings=d.equipmentBorrowings||{};
+    const item=d.equipment[eqId];if(!item){failure='The selected equipment record no longer exists.';return;}
+    const available=num(item.quantity);if(qty<=0||available<qty){failure=`Insufficient available stock. Current available quantity: ${available}.`;return;}
+    if(d.equipmentBorrowings[recordId]){failure='This borrowing request already exists. Refresh and try again.';return;}
+    item.quantity=available-qty;item.updatedAt=Date.now();item.updatedBy=actor();
+    d.equipmentBorrowings[recordId]={...formData,id:recordId,equipmentId:eqId,equipmentName:txt(item.name),assetId:txt(item.assetId),quantityBorrowed:qty,quantityReturned:0,status:'Borrowed',borrowedBy:actor(),createdAt:Date.now(),updatedAt:Date.now(),schoolId:sid()};
+    return d;
+  });
+  if(!result||result.committed===false)throw new Error(failure||'Firebase did not commit the borrowing. Stock has not been deducted.');
+}
+async function borrow(e){
+  e.preventDefault();if(!canManage())return message('Only authorised ICT staff or school administrators may record equipment borrowing.','error');
+  const eqId=txt($('ibEquipment').value),type=$('ibBorrowerType').value,borrower=(borrowers[type]||[]).find(x=>x.id===$('ibBorrower').value),qty=num($('ibQty').value),borrowDate=txt($('ibBorrowDate').value)||today(),dueDate=txt($('ibDueDate').value),purpose=txt($('ibPurpose').value),item=equipment.find(x=>x.id===eqId);
+  if(!item||!borrower||!Number.isInteger(qty)||qty<1) return message('Select equipment and a registered borrower, then enter a whole-number quantity.','error');
+  if(dueDate&&dueDate<borrowDate)return message('Expected return date cannot be earlier than borrowing date.','error');
+  if(qty>num(item.quantity))return message(`Only ${num(item.quantity)} unit(s) are currently available.`,'error');
+  const btn=$('ibBorrowSubmit');btn.disabled=true;btn.textContent='Saving borrowing…';
+  try{
+    const idNow=key(),rec={borrowerType:type,borrowerId:borrower.id,borrowerName:borrower._label,borrowerNumber:borrower._number||'',borrowDate,dueDate,purpose};
+    await atomicBorrow(idNow,eqId,qty,borrower,rec);
+    $('ibBorrowForm').reset();$('ibBorrowDate').value=today();$('ibQty').value='1';fillBorrowers();
+    message(`${qty} unit(s) issued to ${borrower._label}. Available quantity has been reduced.`, 'success');
+    await refresh();if(typeof window.ictNewRefresh==='function')await window.ictNewRefresh(true);
+  }catch(err){console.error('[RASM ICT borrow]',err);message('Borrowing failed: '+(err.message||err),'error');}
+  finally{btn.disabled=false;btn.textContent='Confirm borrowing & deduct stock';}
+}
+async function returnRecord(id){
+  if(!canManage())return message('Only authorised ICT staff or school administrators may record returns.','error');
+  const rec=borrowings.find(x=>x.id===id);if(!rec)return;
+  const due=num(rec.quantityBorrowed)-num(rec.quantityReturned);if(due<=0)return;
+  let qty=due;
+  if(window.Swal?.fire){
+    const a=await window.Swal.fire({title:'Record equipment return',html:`<div style="text-align:left;margin-bottom:8px"><b>${esc(rec.equipmentName)}</b><br>${esc(rec.borrowerName)} · Outstanding: ${due}</div>`,input:'number',inputValue:String(due),inputAttributes:{min:1,max:due,step:1},showCancelButton:true,confirmButtonText:'Confirm return'});
+    if(!a.isConfirmed)return;qty=Number(a.value);
+  }else{const v=prompt(`Quantity returned (outstanding ${due})`,String(due));if(v===null)return;qty=Number(v);}
+  if(!Number.isInteger(qty)||qty<1||qty>due)return message(`Enter a whole number from 1 to ${due}.`,'error');
+  const tr=transaction();if(typeof tr!=='function')return message('Atomic Firebase transactions are unavailable. No return was recorded.','error');
+  let failure='';
+  try{
+    const result=await tr(refFor(base()),current=>{
+      failure='';if(!current||!current.equipment||!current.equipment[rec.equipmentId]||!current.equipmentBorrowings||!current.equipmentBorrowings[id]){failure='Equipment or borrowing record could not be found.';return;}
+      const item=current.equipment[rec.equipmentId],r=current.equipmentBorrowings[id],remaining=num(r.quantityBorrowed)-num(r.quantityReturned);
+      if(qty>remaining){failure=`Only ${remaining} unit(s) remain outstanding. Refresh and try again.`;return;}
+      item.quantity=num(item.quantity)+qty;item.updatedAt=Date.now();item.updatedBy=actor();
+      r.quantityReturned=num(r.quantityReturned)+qty;r.lastReturnedOn=today();r.lastReturnedBy=actor();r.updatedAt=Date.now();
+      r.status=r.quantityReturned>=num(r.quantityBorrowed)?'Returned':'Partially Returned';
+      r.returnHistory=Array.isArray(r.returnHistory)?r.returnHistory:[];r.returnHistory.push({quantity:qty,date:today(),returnedBy:actor(),timestamp:Date.now()});
+      return current;
+    });
+    if(!result||result.committed===false)throw new Error(failure||'Firebase did not commit the return. No stock was restored.');
+    message(`${qty} unit(s) returned. Available equipment quantity has been restored.`,'success');await refresh();if(typeof window.ictNewRefresh==='function')await window.ictNewRefresh(true);
+  }catch(e){message('Return failed: '+(e.message||e),'error');}
+}
+function show(){
+  panel();
+  document.querySelectorAll('#ict [data-ict-new-panel]').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('#ict [data-ict-new-tab]').forEach(b=>b.setAttribute('aria-selected','false'));
+  $('ictBorrowPanel').style.display='block';
+  $('ictBorrowTab')?.setAttribute('aria-selected','true');
+  if($('ibBorrowDate')&&!$('ibBorrowDate').value)$('ibBorrowDate').value=today();
+  refresh();
+}
+function install(){
+  const nav=document.querySelector('#ict .ict-new-nav');if(!nav||$('ictBorrowTab'))return;
+  const b=document.createElement('button');b.type='button';b.id='ictBorrowTab';b.className='ict-new-tab';b.setAttribute('aria-selected','false');b.textContent='🔄 Equipment Borrowing & Returns';b.addEventListener('click',show);nav.appendChild(b);
+  panel();
+  const original=window.ictNewShowTab;
+  window.ictNewShowTab=function(tab){$('ictBorrowPanel').style.display='none';$('ictBorrowTab')?.setAttribute('aria-selected','false');if(typeof original==='function')return original(tab);};
+  $('ibBorrowForm').addEventListener('submit',borrow);
+  $('ibBorrowerType').addEventListener('change',fillBorrowers);
+  $('ibRefresh').addEventListener('click',refresh);
+  $('ibHistorySearch').addEventListener('input',render);
+  $('ibHistoryStatus').addEventListener('change',render);
+  $('ibOpenRows').addEventListener('click',e=>{const b=e.target.closest('[data-ib-return]');if(b)returnRecord(b.dataset.ibReturn);});
+  $('ibBorrowDate').value=today();
+  if(canManage()){}else message('You can view equipment borrowing records. An authorised ICT officer or administrator must record borrowing and returns.','info');
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
+})();
+</script>
+<!-- ================= END ICT EQUIPMENT BORROWING & RETURNS ================= -->
+
