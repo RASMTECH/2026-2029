@@ -22578,6 +22578,50 @@ async function(message = "") {
                 <div style="margin-top:12px;color:#64748b;font-size:11px;line-height:1.6;">Pricing is calculated from the school's actual active registered learner count. This package is independent of Exam Management; purchasing one does not activate the other.</div>
             </div>
 
+
+            <!-- ================================================= -->
+            <!-- COMBINED EXAM + SCHOOL MANAGEMENT PACKAGE -->
+            <!-- ADDITIVE OPTION: EXISTING INDIVIDUAL PACKAGES REMAIN -->
+            <!-- ================================================= -->
+            <div style="max-width:1080px;margin:22px auto 0;padding:22px;text-align:left;background:linear-gradient(135deg,#f0fdfa,#eff6ff);border:2px solid #0f766e;border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.08);">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;">
+                    <div>
+                        <div style="font-size:11px;font-weight:900;letter-spacing:.7px;color:#0f766e;">ONE PAYMENT · TWO PACKAGES</div>
+                        <h2 style="margin:5px 0;color:#0f172a;font-size:23px;">🎓 Complete RASM 360 Package</h2>
+                        <div style="color:#475569;font-size:13px;line-height:1.65;">Get both Exam Management and School Management together. Choose one shared subscription period and submit one M-Pesa payment confirmation for the combined total.</div>
+                    </div>
+                    <div style="padding:10px 14px;background:#fff;border:1px solid #99f6e4;border-radius:10px;color:#115e59;font-weight:900;">Both packages included</div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:18px;">
+                    <div style="padding:14px;background:#fff;border:1px solid #bfdbfe;border-radius:12px;">
+                        <b style="color:#1d4ed8;">📘 Exam Management</b>
+                        <div style="font-size:12px;color:#64748b;margin-top:5px;">Exams, marks, grading, reports and analysis</div>
+                    </div>
+                    <div style="padding:14px;background:#fff;border:1px solid #99f6e4;border-radius:12px;">
+                        <b style="color:#0f766e;">🏫 School Management</b>
+                        <div style="font-size:12px;color:#64748b;margin-top:5px;">Teachers, support staff, ICT, attendance, library, fees, transport, hostel and inventory</div>
+                    </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:17px;">
+                    <div style="flex:1;min-width:220px;">
+                        <label for="rasmCombinedPeriod" style="display:block;font-size:12px;font-weight:900;color:#334155;margin-bottom:6px;">Choose the period for both packages</label>
+                        <select id="rasmCombinedPeriod" style="width:100%;max-width:none;margin:0;padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#0f172a;">
+                            <option value="term">One Term — both packages</option>
+                            <option value="two_terms">Two Terms — both packages</option>
+                            <option value="annual">One Year — both packages (15% discount)</option>
+                            <option value="two_years">2 Years — both packages</option>
+                            <option value="five_years">5 Years — both packages</option>
+                            <option value="ten_years">10 Years — both packages</option>
+                            <option value="lifetime">Lifetime — both packages</option>
+                        </select>
+                    </div>
+                    <button type="button" onclick="openRasmCombinedPackageActivation(document.getElementById('rasmCombinedPeriod')?.value)" style="flex:1;min-width:220px;padding:13px 18px;border:0;border-radius:10px;background:#0f766e;color:#fff;font-size:14px;font-weight:900;cursor:pointer;">
+                        💳 Buy Both Packages Together
+                    </button>
+                </div>
+                <div style="margin-top:12px;color:#475569;font-size:11px;line-height:1.6;">The combined amount is calculated using each package's existing learner-based pricing. The individual Exam Management and School Management purchase options above remain available and unchanged.</div>
+            </div>
+
             <!-- ================================================= -->
             <!-- PROCESS -->
             <!-- ================================================= -->
@@ -155801,6 +155845,220 @@ const rasmSmDb = getDatabase(getApp());
     }catch(e){console.error(e);Swal.fire('Submission Failed',e.message||'Could not submit your request.','error');}
   };
 
+
+  // One-payment checkout for both independently controlled entitlements.
+  // Existing single-package activation functions and request formats are untouched.
+  window.openRasmCombinedPackageActivation = async function(period) {
+    const sid = String(window.schoolId || window.currentSchoolId ||
+      localStorage.getItem('schoolId') || sessionStorage.getItem('schoolId') ||
+      sessionStorage.getItem('currentSchoolId') || '').trim();
+    if (!sid) {
+      Swal.fire('School Not Identified', 'Please sign in again before requesting a combined subscription.', 'error');
+      return;
+    }
+
+    const validPeriods = {
+      term: {label:'One Term', examDays:120, schoolDays:90, terms:1, years:0},
+      two_terms: {label:'Two Terms', examDays:240, schoolDays:180, terms:2, years:0},
+      annual: {label:'One Year', examDays:365, schoolDays:365, terms:0, years:1},
+      two_years: {label:'2 Years', examDays:730, schoolDays:730, terms:0, years:2},
+      five_years: {label:'5 Years', examDays:1825, schoolDays:1825, terms:0, years:5},
+      ten_years: {label:'10 Years', examDays:3650, schoolDays:3650, terms:0, years:10},
+      lifetime: {label:'Lifetime', examDays:0, schoolDays:0, terms:0, years:0}
+    };
+    const selected = validPeriods[String(period || '').toLowerCase()];
+    if (!selected) {
+      Swal.fire('Invalid Period', 'Choose a valid shared period for both packages.', 'error');
+      return;
+    }
+
+    let learnerCount = 0;
+    try {
+      const snap = await get(ref(rasmSmDb, 'schools/' + sid + '/students'));
+      const students = snap.val() || {};
+      learnerCount = Object.values(students).filter(s => s && s.active === true && s.deleted !== true).length;
+    } catch (error) {
+      console.error('[RASM Combined Subscription] Learner count failed:', error);
+      Swal.fire('Unable to Count Learners', 'RASM 360 could not verify the active learner count. Check your connection and try again.', 'error');
+      return;
+    }
+    if (learnerCount < 1) {
+      Swal.fire('No Active Learners', 'Register active learners before requesting a paid subscription.', 'warning');
+      return;
+    }
+
+    // Keep the same pricing rules used by each existing individual package.
+    const examRate = typeof getRasmLearnerRate === 'function'
+      ? Number(getRasmLearnerRate(learnerCount))
+      : (learnerCount < 500 ? 20 : 15);
+    const schoolRate = learnerCount < 500 ? 30 : 25;
+    const examTerm = Math.round(learnerCount * examRate);
+    const schoolTerm = Math.round(learnerCount * schoolRate);
+    const examAnnual = Math.round(examTerm * 3 * 0.85);
+    const schoolAnnual = Math.round(schoolTerm * 3 * 0.85);
+    const examLifetime = examAnnual * 5;
+    const schoolLifetime = schoolAnnual * 5;
+
+    // Two-term pricing is exactly two standard term prices. Multi-year options
+    // use the existing 15%-discounted annual price multiplied by the number of years.
+    const amounts = period === 'term'
+      ? {exam:examTerm, school:schoolTerm}
+      : period === 'two_terms'
+        ? {exam:examTerm * 2, school:schoolTerm * 2}
+        : period === 'annual'
+          ? {exam:examAnnual, school:schoolAnnual}
+          : period === 'two_years'
+            ? {exam:examAnnual * 2, school:schoolAnnual * 2}
+            : period === 'five_years'
+              ? {exam:examAnnual * 5, school:schoolAnnual * 5}
+              : period === 'ten_years'
+                ? {exam:examAnnual * 10, school:schoolAnnual * 10}
+                : {exam:examLifetime, school:schoolLifetime};
+    const total = amounts.exam + amounts.school;
+
+    const checkout = await Swal.fire({
+      title: 'Complete RASM 360 Package',
+      width: 680,
+      showCancelButton: true,
+      confirmButtonText: 'Submit One Combined Payment',
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#0f766e',
+      html: `<div style="text-align:left;line-height:1.8;color:#334155">
+        <div style="padding:13px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
+          <b>Active learners:</b> ${learnerCount.toLocaleString()}<br>
+          <b>Selected period:</b> ${selected.label}
+        </div>
+        <div style="margin-top:12px;padding:13px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px">
+          <b style="color:#1d4ed8">Exam Management</b><br>
+          ${selected.label}: <b>KSh ${amounts.exam.toLocaleString()}</b>
+          <div style="font-size:12px;color:#64748b">Rate: KSh ${examRate.toLocaleString()} per learner per term</div>
+        </div>
+        <div style="margin-top:10px;padding:13px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px">
+          <b style="color:#0f766e">School Management</b><br>
+          ${selected.label}: <b>KSh ${amounts.school.toLocaleString()}</b>
+          <div style="font-size:12px;color:#64748b">Rate: KSh ${schoolRate.toLocaleString()} per learner per term</div>
+        </div>
+        <div style="margin-top:12px;padding:15px;background:#0f172a;border-radius:10px;color:#fff">
+          <div style="font-size:12px;color:#cbd5e1">ONE PAYMENT TOTAL</div>
+          <div style="font-size:27px;font-weight:900;color:#5eead4">KSh ${total.toLocaleString()}</div>
+        </div>
+        <div style="margin-top:12px;padding:12px;background:#ecfdf5;border-radius:9px">
+          <b>Pay using M-Pesa</b><br>Send Money to <b>0792 755 676</b><br>Or use account <b>786535428</b>.<br>
+          Pay the combined total above once, then enter the single transaction code and paying phone number.
+        </div>
+        <label for="rasmBothMpesaCode" style="display:block;margin-top:12px;font-weight:800">M-Pesa transaction code</label>
+        <input id="rasmBothMpesaCode" class="swal2-input" style="width:100%;margin:4px 0" placeholder="Enter the one payment confirmation code">
+        <label for="rasmBothMpesaPhone" style="display:block;margin-top:8px;font-weight:800">M-Pesa phone number used to pay</label>
+        <input id="rasmBothMpesaPhone" class="swal2-input" style="width:100%;margin:4px 0" value="${String(window.currentUserPhone || '').replace(/[^0-9+]/g,'')}" placeholder="07XXXXXXXX">
+        <small style="display:block;margin-top:10px;color:#64748b">Both packages are submitted together for Super Admin verification. Neither package is activated until the payment is verified.</small>
+      </div>`,
+      preConfirm: () => {
+        const code = String(document.getElementById('rasmBothMpesaCode')?.value || '').trim().toUpperCase();
+        const phone = String(document.getElementById('rasmBothMpesaPhone')?.value || '').trim();
+        if (!code) { Swal.showValidationMessage('Enter the M-Pesa transaction code.'); return false; }
+        if (!phone) { Swal.showValidationMessage('Enter the M-Pesa phone number used to pay.'); return false; }
+        if (typeof window.openRasmPaymentWhatsApp === 'function') {
+          window.openRasmPaymentWhatsApp({
+            schoolId:sid,
+            schoolName:window.currentSchoolName || window.schoolName,
+            packageName:'Complete RASM 360 Package (Exam Management + School Management)',
+            period:selected.label + ' for both packages',
+            learnerCount,
+            amount:total,
+            code,
+            phone
+          });
+        }
+        return {code, phone};
+      }
+    });
+
+    if (!checkout.isConfirmed) return;
+
+    const requestId = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : ('RASM-BOTH-' + Date.now() + '-' + Math.random().toString(36).slice(2,9));
+
+    const request = {
+      type:'COMBINED_EXAM_AND_SCHOOL_MANAGEMENT_SUBSCRIPTION_REQUEST',
+      requestId,
+      schoolId:sid,
+      package:'both',
+      packages:['exam_management','school_management'],
+      packageName:'Complete RASM 360 Package — Exam Management + School Management',
+      subscriptionType:period,
+      period:selected.label,
+      learnerCount,
+      paymentCount:1,
+      paymentMode:'single_combined_payment',
+      packageAmounts:{examManagement:amounts.exam,schoolManagement:amounts.school},
+      packageDetails:{
+        examManagement:{
+          package:'exam_management',
+          subscriptionType:period,
+          period:selected.label,
+          durationDays:selected.examDays,
+          learnerRate:examRate,
+          termPrice:examTerm,
+          annualPrice:examAnnual,
+          lifetimePrice:examLifetime,
+          twoTermsPrice:examTerm * 2,
+          twoYearsPrice:examAnnual * 2,
+          fiveYearsPrice:examAnnual * 5,
+          tenYearsPrice:examAnnual * 10,
+          amount:amounts.exam
+        },
+        schoolManagement:{
+          package:'school_management',
+          subscriptionType:period,
+          period:selected.label,
+          durationDays:selected.schoolDays,
+          learnerRate:schoolRate,
+          termPrice:schoolTerm,
+          annualPrice:schoolAnnual,
+          lifetimePrice:schoolLifetime,
+          twoTermsPrice:schoolTerm * 2,
+          twoYearsPrice:schoolAnnual * 2,
+          fiveYearsPrice:schoolAnnual * 5,
+          tenYearsPrice:schoolAnnual * 10,
+          amount:amounts.school
+        }
+      },
+      calculatedAmount:total,
+      amount:total,
+      phone:checkout.value.phone,
+      mpesaCode:checkout.value.code,
+      activationInstructions:{
+        verifyOnePayment:true,
+        activateExamManagement:true,
+        activateSchoolManagement:true,
+        note:'After verifying this single payment, activate BOTH entitlements on the school record for the selected period. Exam Management uses subscriptionStatus, subscriptionType and subscriptionEndsAt. School Management uses schoolManagementSubscriptionStatus, schoolManagementSubscriptionType and schoolManagementSubscriptionEndsAt. Multi-year amounts equal the existing discounted annual amount multiplied by 2, 5 or 10; Two Terms equals two standard term prices.'
+      },
+      status:'payment_pending',
+      createdAt:Date.now()
+    };
+
+    try {
+      await set(ref(rasmSmDb, 'adminNotifications/' + requestId), request);
+      try {
+        await set(ref(rasmSmDb, 'superadminNotifications/' + requestId), {
+          ...request,
+          type:'RASM_COMBINED_EXAM_AND_SCHOOL_MANAGEMENT_PAYMENT'
+        });
+      } catch (secondaryError) {
+        console.warn('[RASM Combined Subscription] Secondary notification write failed:', secondaryError);
+      }
+      Swal.fire({
+        icon:'success',
+        title:'Combined Payment Request Submitted',
+        html:`Your single payment request for <b>both packages</b> has been sent for Super Admin verification.<br><br><b>Total submitted:</b> KSh ${total.toLocaleString()}<br><b>Transaction:</b> ${checkout.value.code}<br><br>Both packages will be activated after the payment is verified. If WhatsApp opened, press Send there to notify RASM Support.`
+      });
+    } catch (error) {
+      console.error('[RASM Combined Subscription] Submission failed:', error);
+      Swal.fire('Submission Failed', error?.message || 'Could not submit the combined payment request. Check your connection and try again.', 'error');
+    }
+  };
+
   // Re-apply package visibility after the app's initial session setup.
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>window.applyRolePermissions&&window.applyRolePermissions());
   else if(window.applyRolePermissions) window.applyRolePermissions();
@@ -156338,7 +156596,7 @@ function render(){
 }
 async function refresh(){
   if(loading)return;loading=true;message('Loading ICT equipment, borrowers and borrowing history…');
-  try{if(!sid())throw new Error('School session is missing.');const root=base();const [eq,br]=await Promise.all([getter(root+'/equipment'),getter(root+'/equipmentBorrowings'),loadBorrowers()]);equipment=rows(eq);borrowings=rows(br);render();message('Equipment borrowing records are up to date.','success');setTimeout(()=>{if($('ibStatus')?.textContent==='Equipment borrowing records are up to date.')message('');},2600);}
+  try{if(!sid())throw new Error('School session is missing.');const root=base();const [eq,br]=await Promise.all([getter(root+'/equipment'),getter(root+'/equipmentBorrowings'),loadBorrowers()]);equipment=rows(eq);borrowings=rows(br);render();message('Equipment borrowing records are up to date.','success');window.refreshICTBorrowedDashboard?.();setTimeout(()=>{if($('ibStatus')?.textContent==='Equipment borrowing records are up to date.')message('');},2600);}
   catch(e){console.error('[RASM ICT borrowing]',e);message('Could not load borrowing records: '+(e.message||e),'error');}
   finally{loading=false;}
 }
@@ -156428,4 +156686,62 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 <!-- ================= END ICT EQUIPMENT BORROWING & RETURNS ================= -->
+
+
+
+<!-- RASM 360 ICT DASHBOARD: BORROWED EQUIPMENT SUMMARY -->
+<style id="rasm360BorrowDashboardStyles">
+#ictBorrowDashboardCard{margin-top:14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px}
+#ictBorrowDashboardCard .ibd-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+#ictBorrowDashboardCard .ibd-count{font-size:26px;font-weight:800;color:#1d4ed8}
+#ictBorrowDashboardCard .ibd-wrap{overflow:auto}
+#ictBorrowDashboardCard table{width:100%;min-width:680px;border-collapse:collapse;font-size:13px}
+#ictBorrowDashboardCard th,#ictBorrowDashboardCard td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left}
+#ictBorrowDashboardCard th{background:#f1f5f9}
+</style>
+<script id="rasm360BorrowDashboardLogic">
+(function(){
+'use strict';
+if(window.__RASM360_BORROW_DASHBOARD_V1)return;
+window.__RASM360_BORROW_DASHBOARD_V1=true;
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sid=()=>String(window.schoolId||window.currentSchoolId||localStorage.getItem('schoolId')||sessionStorage.getItem('schoolId')||'').trim();
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+function ensureCard(){
+ const dashboard=document.querySelector('#ict [data-ict-new-panel="dashboard"]');
+ if(!dashboard||$('ictBorrowDashboardCard'))return;
+ const card=document.createElement('section');card.id='ictBorrowDashboardCard';
+ card.innerHTML=`<div class="ibd-head"><div><h3 style="margin:0 0 3px">💻 Borrowed Equipment</h3><div style="font-size:12px;color:#64748b">Equipment currently issued to teachers, students and support staff</div></div><div class="ibd-count" id="ibdCount">—</div></div><div id="ibdContent" class="ibd-wrap" style="color:#64748b;font-size:13px">Loading borrowed equipment…</div>`;
+ const stats=$('ictNewStats');if(stats?.parentNode===dashboard)stats.insertAdjacentElement('afterend',card);else dashboard.prepend(card);
+}
+async function refresh(){
+ ensureCard();const host=$('ibdContent');if(!host)return;
+ try{
+  const school=sid();if(!school)throw new Error('School session is not ready.');
+  const path=`schools/${school}/ictManagement/equipmentBorrowings`;
+  const makeRef=typeof window.rasmRef==='function'?window.rasmRef:typeof window.ref==='function'?window.ref:null;
+  const getter=window.fastGet||window.rasmGet;
+  if(!makeRef||typeof getter!=='function')throw new Error('Firebase read helper is unavailable.');
+  const snap=await getter(makeRef(path));
+  const raw=snap&&typeof snap.val==='function'?(snap.exists?.()?snap.val():{}):(snap||{});
+  const records=raw&&typeof raw==='object'?Object.entries(raw).filter(([,v])=>v&&typeof v==='object').map(([id,v])=>({...v,id:String(v.id||id)})):[];
+  const active=records.filter(r=>Math.max(0,Number(r.quantityBorrowed||0)-Number(r.quantityReturned||0))>0).sort((a,b)=>String(a.dueDate||'9999').localeCompare(String(b.dueDate||'9999')));
+  const units=active.reduce((n,r)=>n+Math.max(0,Number(r.quantityBorrowed||0)-Number(r.quantityReturned||0)),0);
+  $('ibdCount').textContent=`${units} unit${units===1?'':'s'}`;
+  if(!active.length){host.innerHTML='<div style="padding:12px 0;color:#64748b">No equipment is currently borrowed.</div>';return;}
+  host.innerHTML=`<table><thead><tr><th>Equipment</th><th>Borrower</th><th>Category</th><th>Outstanding</th><th>Borrowed on</th><th>Due date</th><th>Status</th></tr></thead><tbody>${active.slice(0,12).map(r=>{const n=Math.max(0,Number(r.quantityBorrowed||0)-Number(r.quantityReturned||0));const overdue=r.dueDate&&r.dueDate<today();return `<tr><td><b>${esc(r.equipmentName||'Equipment')}</b><br><span style="color:#64748b">${esc(r.assetId||'')}</span></td><td>${esc(r.borrowerName||'—')}</td><td>${esc(r.borrowerType||'—')}</td><td><b>${n}</b></td><td>${esc(r.borrowDate||'—')}</td><td>${overdue?'<span style="color:#b91c1c;font-weight:700">Overdue · </span>':''}${esc(r.dueDate||'—')}</td><td>${esc(r.status||'Borrowed')}</td></tr>`;}).join('')}</tbody></table>${active.length>12?`<div style="padding-top:8px;color:#64748b;font-size:12px">Showing 12 of ${active.length} active borrowing records. Open Equipment Borrowing &amp; Returns for the full list.</div>`:''}`;
+ }catch(e){console.error('[RASM ICT Borrow Dashboard]',e);host.textContent='Borrowed equipment summary could not be loaded: '+(e.message||e);}
+}
+window.refreshICTBorrowedDashboard=refresh;
+const oldLoad=window.loadICT;
+window.loadICT=async function(){
+ const result=typeof oldLoad==='function'?await oldLoad.apply(this,arguments):undefined;
+ if(window.__RASM_LOGIN_COMPLETE===true){ensureCard();await refresh();}
+ return result;
+};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureCard);else ensureCard();
+})();
+</script>
+<!-- END RASM 360 ICT DASHBOARD: BORROWED EQUIPMENT SUMMARY -->
 
